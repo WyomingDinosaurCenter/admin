@@ -1,0 +1,46 @@
+name: Deploy production and staging
+on:
+  push:
+    branches: [main, setup/blue-staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out production
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+      - name: Check out staging
+        uses: actions/checkout@v4
+        with:
+          ref: setup/blue-staging
+          path: staging-source
+      - name: Assemble site
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir site
+          for asset in index.html onboard.html manifest.json sw.js WDC_adminApp.png assets; do
+            cp -R "production/$asset" site/
+          done
+          cp -R staging-source/staging site/staging
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
