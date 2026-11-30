@@ -1,0 +1,2922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WDC Collections · Staging</title>
+<link rel="icon" type="image/png" href="WDC_adminApp.png">
+<link rel="apple-touch-icon" href="WDC_adminApp.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4A3728">
+<meta name="apple-mobile-web-app-title" content="WDC Collections">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Leaflet (map) + MiniMap plugin -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.js"></script>
+<style>
+  :root {
+    --primary:   #4A3728;
+    --gold:      #A07840;
+    --bg:        #FAF7F2;
+    --surface:   #FFFFFF;
+    --border:    #E0D5C5;
+    --text:      #2C2018;
+    --text-dim:  #8A7060;
+    --success:   #276C27;
+    --danger:    #C02020;
+    --warning:   #C06C00;
+    --radius:    10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+         background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Header ── */
+  .app-header {
+    background: var(--primary); color: white;
+    padding: 0 24px; height: 52px;
+    display: flex; align-items: stretch; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .header-left  { display: flex; align-items: center; gap: 24px; }
+  .header-brand { font-size: 1rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+  .header-tabs  { display: flex; align-items: stretch; }
+  .header-tab {
+    padding: 0 18px; display: flex; align-items: center;
+    font-size: .85rem; font-weight: 500; cursor: pointer;
+    border-bottom: 3px solid transparent; color: rgba(255,255,255,.6);
+    transition: color .15s, border-color .15s; white-space: nowrap;
+  }
+  .header-tab:hover  { color: rgba(255,255,255,.9); }
+  .header-tab.active { color: white; border-bottom-color: var(--gold); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .user-chip    { font-size: .8rem; opacity: .75; }
+  .role-chip    { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: rgba(255,255,255,.16); color: #fff; padding: 2px 8px; border-radius: 10px; }
+  .db-status    { display: flex; align-items: center; gap: 6px; font-size: .68rem; color: rgba(255,255,255,.7); }
+  .db-light     { width: 11px; height: 11px; border-radius: 50%; background: #C0392B; box-shadow: 0 0 6px rgba(192,32,32,.7); transition: background .2s, box-shadow .2s; flex-shrink: 0; }
+  .db-light.ok  { background: #2ecc71; box-shadow: 0 0 6px rgba(46,204,113,.8); }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 7px 14px; border-radius: 8px; border: none;
+    font-size: .82rem; font-weight: 600; cursor: pointer;
+    transition: opacity .15s; white-space: nowrap;
+  }
+  .btn:hover     { opacity: .85; }
+  .btn:disabled  { opacity: .35; cursor: not-allowed; }
+  .btn-primary   { background: var(--primary); color: white; }
+  .btn-gold      { background: var(--gold); color: white; }
+  .btn-ghost     { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+  .btn-danger    { background: var(--danger); color: white; }
+  .btn-sm        { padding: 5px 10px; font-size: .78rem; }
+
+  /* ── Tab views ── */
+  .tab-view        { display: none; }
+  .tab-view.active { display: block; }
+
+  /* ── Invite bar ── */
+  .invite-bar {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 12px 24px; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+  }
+  .invite-bar .fg      { margin: 0; }
+  .invite-bar .fl      { display: block; font-size: .75rem; font-weight: 600;
+                          color: var(--text-dim); margin-bottom: 3px; }
+  .invite-bar input,
+  .invite-bar select   {
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: .85rem; background: var(--surface); color: var(--text);
+    outline: none; height: 34px;
+  }
+  .invite-bar input:focus,
+  .invite-bar select:focus { border-color: var(--gold); }
+  .invite-bar input  { width: 240px; }
+  .invite-bar select { width: 140px; }
+
+  /* ── Users layout: columns + detail panel ── */
+  .users-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+
+  /* ── Role columns grid ── */
+  .columns-area {
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  .role-col-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  /* ── User detail panel ── */
+  .user-detail { border-left: 1px solid var(--border); background: var(--surface); padding: 20px; min-height: 60vh; }
+  .user-detail-empty { color: var(--text-dim); font-size: .85rem; text-align: center; padding: 30px 6px; }
+  .ud-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .ud-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
+  .ud-name { font-size: 1.05rem; font-weight: 700; line-height: 1.2; }
+  .ud-rolebadge { font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 10px; color: #fff; display: inline-block; margin-top: 4px; }
+  .ud-field { margin-bottom: 12px; }
+  .ud-label { font-size: .64rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin-bottom: 2px; }
+  .ud-value { font-size: .9rem; color: var(--text); word-break: break-word; white-space: pre-line; }
+  .ud-value.empty { color: var(--text-dim); font-style: italic; }
+  .ud-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; }
+  .ud-actions .btn { width: 100%; }
+  .you-tag2 { font-size: .68rem; color: var(--text-dim); font-weight: 400; }
+
+  .user-card-role { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin-top: 1px; }
+  .role-admin      .user-card-role { color: #4A3728; }
+  .role-management .user-card-role { color: var(--gold); }
+  .role-registrar  .user-card-role { color: #1A4A78; }
+  .role-staff      .user-card-role { color: var(--success); }
+  .role-researcher .user-card-role { color: #601060; }
+  .role-intern     .user-card-role { color: var(--warning); }
+
+  /* ── Individual role column ── */
+  .role-column {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .role-col-header { padding: 10px 10px 8px; border-bottom: 1px solid var(--border); }
+  .role-col-title {
+    font-size: .78rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .07em; margin-bottom: 7px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .role-col-count {
+    font-size: .7rem; font-weight: 500; background: var(--border);
+    color: var(--text-dim); border-radius: 10px; padding: 1px 6px;
+    text-transform: none; letter-spacing: 0;
+  }
+  .role-col-actions { display: flex; gap: 5px; }
+  .role-col-actions .btn {
+    padding: 3px 8px; font-size: .72rem; flex: 1; text-align: center;
+  }
+
+  /* ── Role title colours ── */
+  .role-admin      .role-col-title { color: #4A3728; }
+  .role-management .role-col-title { color: var(--gold); }
+  .role-registrar  .role-col-title { color: #1A4A78; }
+  .role-staff      .role-col-title { color: var(--success); }
+  .role-researcher .role-col-title { color: #601060; }
+  .role-intern     .role-col-title { color: var(--warning); }
+
+  /* ── User cards ── */
+  .role-col-body { padding: 6px; }
+  .user-card {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px; border-radius: 8px; cursor: pointer;
+    border: 2px solid transparent; margin-bottom: 3px;
+    transition: background .1s;
+  }
+  .user-card:last-child { margin-bottom: 0; }
+  .user-card:hover    { background: var(--bg); }
+  .user-card.selected { background: var(--bg); border-color: var(--gold); }
+  .user-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--primary); color: white;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .75rem; font-weight: 700; flex-shrink: 0;
+  }
+  .role-admin      .user-avatar { background: #4A3728; }
+  .role-management .user-avatar { background: var(--gold); }
+  .role-registrar  .user-avatar { background: #1A4A78; }
+  .role-staff      .user-avatar { background: var(--success); }
+  .role-researcher .user-avatar { background: #601060; }
+  .role-intern     .user-avatar { background: var(--warning); }
+
+  .user-card-info  { flex: 1; min-width: 0; }
+  .user-card-name  { font-size: .82rem; font-weight: 600;
+                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-card-email { font-size: .72rem; color: var(--text-dim);
+                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .you-tag { font-size: .68rem; color: var(--text-dim); font-weight: 400; }
+  .col-empty { font-size: .78rem; color: var(--text-dim); text-align: center; padding: 18px 8px; }
+
+  /* ── Login ── */
+  #login-screen {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; background: var(--primary);
+  }
+  .login-box {
+    background: white; border-radius: 14px; padding: 32px;
+    width: 100%; max-width: 360px; box-shadow: 0 8px 32px rgba(0,0,0,.3);
+  }
+  .login-logo .org { font-size: 1.1rem; font-weight: 700; color: var(--primary); text-align: center; }
+  .login-logo .app { font-size: .85rem; color: var(--text-dim); text-align: center; margin: 4px 0 24px; }
+  .login-error {
+    background: #fee; border: 1px solid #fcc; color: var(--danger);
+    padding: 8px 12px; border-radius: 8px; font-size: .82rem;
+    margin-bottom: 12px; display: none;
+  }
+  .form-group { margin-bottom: 12px; }
+  .form-label { display: block; font-size: .8rem; font-weight: 600;
+                color: var(--text-dim); margin-bottom: 4px; }
+  .form-input, .form-select {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .9rem; background: var(--surface);
+    color: var(--text); outline: none;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--gold); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #222; color: white; padding: 10px 20px; border-radius: 8px;
+    font-size: .85rem; opacity: 0; transition: opacity .3s; pointer-events: none;
+    z-index: 999; white-space: nowrap;
+  }
+  #toast.show  { opacity: 1; }
+  #toast.error { background: var(--danger); }
+
+  /* ── Modal ── */
+  .modal-bg {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.5); z-index: 200;
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: white; border-radius: 14px; width: 100%; max-width: 420px;
+    overflow: hidden; box-shadow: 0 8px 40px rgba(0,0,0,.3);
+  }
+  .modal-header {
+    background: var(--primary); color: white;
+    padding: 14px 16px; font-size: .95rem; font-weight: 600;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .modal-body   { padding: 16px; }
+  .modal-footer {
+    padding: 12px 16px; display: flex; gap: 8px; justify-content: flex-end;
+    border-top: 1px solid var(--border);
+  }
+  .modal-close { background: none; border: none; color: white;
+                 font-size: 1.2rem; cursor: pointer; opacity: .7; }
+  .modal-close:hover { opacity: 1; }
+  .confirm-text { font-size: .9rem; line-height: 1.5; margin-bottom: 4px; }
+  .confirm-sub  { font-size: .8rem; color: var(--text-dim); }
+  .spinner { display: inline-block; width: 16px; height: 16px;
+             border: 2px solid rgba(255,255,255,.4); border-top-color: white;
+             border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Placeholder tabs ── */
+  .placeholder { padding: 60px; text-align: center; color: var(--text-dim); font-size: .95rem; }
+  .placeholder .ph-sub { display: block; margin-top: 8px; font-size: .82rem; opacity: .75; }
+
+  /* ── Sub-tabs (within a top-level tab, e.g. Specimens) ── */
+  .subtab-bar {
+    display: flex; gap: 4px; padding: 10px 24px 0;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .subtab {
+    padding: 8px 16px; font-size: .82rem; font-weight: 600; cursor: pointer;
+    color: var(--text-dim); border-bottom: 3px solid transparent;
+    border-radius: 6px 6px 0 0; transition: color .15s, border-color .15s;
+  }
+  .subtab:hover  { color: var(--text); }
+  .subtab.active { color: var(--primary); border-bottom-color: var(--gold); }
+  .subtab-view        { display: none; }
+  .subtab-view.active { display: block; }
+
+  /* ── Reference-data manager ── */
+  .ref-page { padding: 16px 24px; }
+  .ref-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .ref-type-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ref-type {
+    padding: 6px 12px; font-size: .8rem; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text-dim); border-radius: 8px; cursor: pointer;
+  }
+  .ref-type:hover  { color: var(--text); }
+  .ref-type.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .ref-table {
+    width: 100%; border-collapse: collapse; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; font-size: .85rem;
+  }
+  .ref-table th {
+    text-align: left; padding: 9px 12px; background: var(--bg);
+    border-bottom: 1px solid var(--border); font-size: .7rem;
+    text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim);
+  }
+  .ref-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .ref-table tr:last-child td { border-bottom: none; }
+  .ref-table tr.inactive td:not(.ref-actions-cell) { opacity: .4; }
+  .ref-actions-cell { text-align: right; white-space: nowrap; }
+  .ref-badge { font-size: .68rem; padding: 1px 8px; border-radius: 10px; background: var(--border); color: var(--text-dim); }
+  .ref-badge.on { background: #dff0df; color: var(--success); }
+  .ref-empty { padding: 40px; text-align: center; color: var(--text-dim); font-size: .9rem; }
+  .ref-diet { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--diet, #8A7060); margin-right: 6px; vertical-align: middle; }
+  .ref-icon-preview { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; border-radius: 4px; background: var(--bg); }
+  .ref-link-btn { background: none; border: none; color: var(--gold); font-weight: 600; font-size: .8rem; cursor: pointer; padding: 3px 6px; }
+  .ref-link-btn.danger { color: var(--danger); }
+  .ref-link-btn:hover { text-decoration: underline; }
+
+  /* ── Sites page ── */
+  #tab-sites.tab-view.active { display: flex; flex-direction: column; height: calc(100vh - 52px); }
+  .sites-filterbar {
+    display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap;
+    padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .sites-fg { display: flex; flex-direction: column; gap: 3px; }
+  .sites-fg > label { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); }
+  .sites-filterbar select {
+    padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: .82rem; background: var(--surface); color: var(--text); height: 32px; outline: none;
+  }
+  .sites-filterbar select:focus { border-color: var(--gold); }
+  .sites-toggle { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--text); height: 32px; cursor: pointer; }
+  .sites-toggle input { width: 15px; height: 15px; accent-color: var(--gold); }
+
+  .sites-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 330px; min-height: 0; }
+  .sites-col { min-height: 0; overflow: auto; background: var(--surface); }
+  .sites-list-col { border-right: 1px solid var(--border); }
+  .sites-detail-col { border-left: 1px solid var(--border); padding: 14px 16px; }
+  .sites-map-col { min-height: 0; position: relative; background: #dfe4e8; }
+  #sites-map { position: absolute; inset: 0; }
+
+  .sites-list-head { padding: 10px 12px 8px; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); z-index: 1; }
+  .site-item { padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .site-item:hover { background: var(--bg); }
+  .site-item.selected { background: #f4ece0; border-left: 3px solid var(--gold); padding-left: 9px; }
+  .site-item-code { font-size: .85rem; font-weight: 700; }
+  .site-item-name { font-size: .75rem; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site-item-meta { font-size: .7rem; color: var(--text-dim); margin-top: 3px; display: flex; gap: 8px; }
+  .site-item.archived .site-item-code::after { content: ' · archived'; font-weight: 400; color: var(--warning); font-size: .7rem; }
+
+  /* Diet category colors (border) */
+  .cat-carnivore { --diet: #C0392B; }
+  .cat-herbivore { --diet: #2E7D32; }
+  .cat-omnivore  { --diet: #F9A825; }
+  .cat-uncertain { --diet: #8A7060; }
+
+  /* Map flags — periodic-table style letter tiles */
+  .site-flag-icon { background: transparent; border: none; }
+  .site-flags { display: flex; align-items: flex-end; justify-content: center; gap: 3px; transform: translateY(-6px); filter: drop-shadow(0 1px 3px rgba(0,0,0,.45)); }
+  .dino-tile {
+    position: relative; width: 36px; height: 36px; box-sizing: border-box;
+    background: #FAF7F2; border: 3px solid var(--diet, #8A7060); border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .dino-sym { font-size: .72rem; font-weight: 800; letter-spacing: .01em; color: #2C2018; line-height: 1; }
+  .dino-count {
+    position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px; padding: 0 3px;
+    background: var(--primary); color: #fff; border: 1.5px solid #fff; border-radius: 8px;
+    font-size: .6rem; font-weight: 700; line-height: 12px; text-align: center;
+  }
+  .site-flag-more { align-self: center; font-size: .7rem; font-weight: 700; color: #fff; background: var(--primary); border-radius: 8px; padding: 1px 5px; }
+  .site-pin-dot { width: 8px; height: 8px; background: var(--gold); border: 2px solid #fff; border-radius: 50%; margin: 4px auto 0; box-shadow: 0 1px 2px rgba(0,0,0,.5); }
+
+  .flagtip { font-size: .8rem; }
+  .flagtip-title { font-weight: 700; margin-bottom: 4px; }
+  .flagtip-row { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+  .flagtip-count { color: var(--text-dim); }
+  .flagtip-code, .site-species-chip .flagtip-code {
+    display: inline-block; min-width: 30px; text-align: center; font-weight: 800; font-size: .66rem;
+    color: #2C2018; background: #FAF7F2; border: 2px solid var(--diet, #8A7060);
+    border-radius: 5px; padding: 1px 4px;
+  }
+
+  .sites-detail-title { font-size: 1rem; font-weight: 700; color: var(--primary); margin-bottom: 2px; }
+  .sites-detail-hint { font-size: .75rem; color: var(--text-dim); margin-bottom: 12px; }
+  .sites-detail-col .form-group { margin-bottom: 10px; }
+  .sites-detail-col .form-label { font-size: .72rem; }
+  .site-species-summary { margin: 6px 0 14px; }
+  .site-species-chip { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 2px 8px; margin: 0 4px 4px 0; }
+  .site-species-chip img { width: 15px; height: 15px; object-fit: contain; }
+  .gps-pick-note { font-size: .72rem; color: var(--warning); margin-bottom: 8px; display: none; }
+  .gps-pick-note.on { display: block; }
+  .leaflet-container.picking { cursor: crosshair !important; }
+
+  /* ── Specimens page ── */
+  .specs-filterbar { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .specs-filterbar select, .specs-search { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: .82rem; background: var(--surface); color: var(--text); height: 34px; outline: none; }
+  .specs-filterbar select:focus, .specs-search:focus { border-color: var(--gold); }
+  .specs-search { width: 260px; }
+  .specs-note { padding: 12px 24px; font-size: .82rem; color: var(--text-dim); background: var(--surface); border-bottom: 1px solid var(--border); }
+
+  .spec-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+  .spec-table th { position: sticky; top: 0; background: var(--bg); text-align: left; padding: 9px 14px; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .spec-table td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  .spec-table tbody tr { cursor: pointer; }
+  .spec-table tbody tr:hover { background: var(--bg); }
+  .spec-cat { font-weight: 700; }
+  .spec-empty { padding: 48px; text-align: center; color: var(--text-dim); }
+  .spec-stage { font-size: .68rem; padding: 1px 8px; border-radius: 10px; background: var(--border); color: var(--text-dim); text-transform: capitalize; }
+  .spec-stage.CATALOG { background: #dff0df; color: var(--success); }
+  .spec-stage.FIELD { background: #fdeecf; color: var(--warning); }
+  .spec-loadmore { display: block; width: calc(100% - 48px); margin: 12px 24px; }
+
+  /* Detail view */
+  .spec-detail-head { display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+  .spec-detail-title { font-size: 1.15rem; font-weight: 700; }
+  .spec-detail-sub { font-size: .78rem; color: var(--text-dim); }
+  .spec-detail-body { padding: 16px 24px 60px; max-width: 1000px; }
+  .spec-cols { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .spec-cols { grid-template-columns: 1fr; } }
+  .spec-section { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; background: var(--surface); overflow: hidden; }
+  .spec-section > summary { padding: 11px 14px; font-weight: 600; font-size: .88rem; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  .spec-section > summary::-webkit-details-marker { display: none; }
+  .spec-section > summary::after { content: '▸'; color: var(--text-dim); transition: transform .15s; }
+  .spec-section[open] > summary::after { transform: rotate(90deg); }
+  .spec-fields { padding: 4px 14px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .spec-fg { display: flex; flex-direction: column; gap: 3px; }
+  .spec-fg.full { grid-column: 1 / -1; }
+  .spec-fg label { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); }
+  .spec-fg input, .spec-fg select, .spec-fg textarea { padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; font-size: .84rem; background: var(--surface); color: var(--text); outline: none; font-family: inherit; }
+  .spec-fg input:focus, .spec-fg select:focus, .spec-fg textarea:focus { border-color: var(--gold); }
+  .spec-fg textarea { min-height: 52px; resize: vertical; }
+
+  /* Side column: media + custody */
+  .spec-side h4 { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin: 4px 0 8px; }
+  .spec-media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 20px; }
+  .spec-media-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
+  .spec-media-empty, .spec-custody-empty { font-size: .8rem; color: var(--text-dim); margin-bottom: 16px; }
+  .spec-storage-current { font-size: .84rem; margin-bottom: 8px; }
+  .spec-custody { border-left: 2px solid var(--border); padding-left: 12px; margin-bottom: 16px; }
+  .spec-cust-ev { position: relative; padding: 0 0 12px 2px; }
+  .spec-cust-ev::before { content: ''; position: absolute; left: -18px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); border: 2px solid var(--surface); }
+  .spec-cust-type { font-weight: 600; font-size: .82rem; text-transform: capitalize; }
+  .spec-cust-meta { font-size: .72rem; color: var(--text-dim); }
+  .spec-cust-add { display: flex; flex-direction: column; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .spec-cust-add select, .spec-cust-add input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: .8rem; background: var(--surface); color: var(--text); }
+
+  /* Intake scaffold */
+  .specs-intake { max-width: 620px; margin: 30px auto; padding: 0 24px; }
+  .specs-intake h3 { font-size: 1.2rem; color: var(--primary); margin-bottom: 8px; }
+  .specs-intake p { font-size: .9rem; color: var(--text); margin-bottom: 16px; }
+  .specs-intake-drop { border: 2px dashed var(--border); border-radius: 12px; padding: 40px; text-align: center; color: var(--text-dim); cursor: pointer; transition: border-color .15s; }
+  .specs-intake-drop:hover { border-color: var(--gold); }
+  .specs-intake-icon { font-size: 2rem; margin-bottom: 8px; }
+  .specs-intake-hint { font-size: .75rem; margin-top: 8px; }
+  .specs-intake-note { font-size: .78rem; color: var(--text-dim); margin-top: 16px; font-style: italic; }
+
+  /* ── Intake (review) ── */
+  .intake-bar { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .intake-bar select { padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: .82rem; background: var(--surface); color: var(--text); height: 32px; }
+  .intake-body { display: grid; grid-template-columns: 250px 1fr; align-items: start; min-height: 60vh; }
+  .intake-queue { border-right: 1px solid var(--border); background: var(--surface); min-height: 60vh; }
+  .intake-qcard { padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .intake-qcard:hover { background: var(--bg); }
+  .intake-qcard.selected { background: #f4ece0; border-left: 3px solid var(--gold); padding-left: 9px; }
+  .intake-qcard-name { font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .intake-qcard-meta { font-size: .72rem; color: var(--text-dim); margin-top: 3px; display: flex; gap: 8px; align-items: center; }
+  .intake-stat { font-size: .64rem; font-weight: 700; text-transform: uppercase; padding: 1px 7px; border-radius: 10px; background: var(--border); color: var(--text-dim); }
+  .intake-stat.queued { background: #eee; color: #666; }
+  .intake-stat.extracting { background: #e6eefc; color: #1A4A78; }
+  .intake-stat.extracted { background: #fdeecf; color: var(--warning); }
+  .intake-stat.error { background: #fee; color: var(--danger); }
+  .intake-stat.committed { background: #dff0df; color: var(--success); }
+  .intake-empty { padding: 40px; text-align: center; color: var(--text-dim); font-size: .9rem; }
+
+  .intake-review { min-height: 60vh; }
+  .intake-split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0; align-items: start; }
+  @media (max-width: 1000px) { .intake-split { grid-template-columns: 1fr; } }
+  .intake-scan { border-right: 1px solid var(--border); background: #f3efe9; padding: 12px; position: sticky; top: 0; max-height: calc(100vh - 52px); overflow: auto; }
+  .intake-scan img { width: 100%; border: 1px solid var(--border); border-radius: 6px; cursor: zoom-in; }
+  .intake-scan .intake-pdf { width: 100%; height: calc(100vh - 96px); border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  .intake-scan .intake-pdf-open { display: inline-block; margin-top: 8px; font-size: .8rem; color: var(--accent); text-decoration: none; }
+  .intake-forms { padding: 14px 18px 60px; }
+  .intake-review-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--surface); position: sticky; top: 0; z-index: 4; }
+  .intake-review-title { font-weight: 700; }
+  .intake-review-sub { font-size: .76rem; color: var(--text-dim); }
+
+  .intake-spec { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; background: var(--surface); overflow: hidden; }
+  .intake-spec-head { padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--border); font-weight: 700; font-size: .85rem; }
+  /* page navigator + specimen tabs */
+  .intake-pagebar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .intake-pagechip { font-size: .74rem; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text); cursor: pointer; text-transform: capitalize; }
+  .intake-pagechip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .intake-spectabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  .intake-spectab { font-size: .78rem; padding: 5px 11px; border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; background: var(--surface); color: var(--text); cursor: pointer; }
+  .intake-spectab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .intake-spectab.add { border-style: dashed; color: var(--text-dim); background: transparent; }
+  .intake-spec-pane { border: 1px solid var(--border); border-radius: 0 var(--radius) var(--radius) var(--radius); background: var(--surface); overflow: hidden; }
+  .intake-spec-del { float: right; font-size: .68rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--danger); cursor: pointer; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .intake-fields { padding: 6px 12px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+  .intake-fg { display: flex; flex-direction: column; gap: 2px; }
+  .intake-fg.full { grid-column: 1 / -1; }
+  .intake-fg label { font-size: .64rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); display: flex; justify-content: space-between; }
+  .intake-fg input, .intake-fg select, .intake-fg textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: .84rem; background: var(--surface); color: var(--text); outline: none; font-family: inherit; }
+  .intake-fg textarea { min-height: 46px; resize: vertical; }
+  .intake-fg.low input, .intake-fg.low select, .intake-fg.low textarea { border-color: var(--warning); background: #fffaf0; }
+  .intake-conf { font-size: .58rem; font-weight: 700; color: var(--warning); }
+  .intake-actions { display: flex; gap: 10px; align-items: center; padding: 4px 0 8px; }
+  .intake-savestatus { font-size: .74rem; color: var(--text-dim); min-width: 90px; text-align: right; }
+
+  /* Lightbox */
+  #spec-lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 500; align-items: center; justify-content: center; }
+  #spec-lightbox.open { display: flex; }
+  #spec-lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 6px; }
+  #spec-lightbox .lb-close { position: absolute; top: 18px; right: 24px; color: #fff; font-size: 1.6rem; cursor: pointer; background: none; border: none; }
+
+  /* ── Info tab ── */
+  .info-page { max-width: 640px; margin: 40px auto; padding: 0 24px; }
+  .info-page h2 { font-size: 1.3rem; font-weight: 700; color: var(--primary); margin-bottom: 6px; }
+  .info-subtitle { font-size: .88rem; color: var(--text-dim); margin-bottom: 32px; }
+  .info-section { margin-bottom: 28px; }
+  .info-section-title {
+    font-size: .72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--text-dim); margin-bottom: 10px;
+  }
+  .info-link {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    text-decoration: none; color: var(--text);
+    margin-bottom: 8px; transition: border-color .15s, box-shadow .15s;
+  }
+  .info-link:hover { border-color: var(--gold); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .info-link-icon {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: var(--primary); color: white;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .info-link-body { flex: 1; min-width: 0; }
+  .info-link-title { font-size: .9rem; font-weight: 600; margin-bottom: 2px; }
+  .info-link-url   { font-size: .75rem; color: var(--text-dim); }
+  .info-link-arrow { font-size: 1rem; color: var(--text-dim); }
+  .info-note { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: var(--radius); padding: 14px 16px; font-size: .82rem; line-height: 1.55; color: var(--text); }
+  .info-note strong { color: var(--primary); }
+
+  /* ── Splash ── */
+  #admin-splash {
+    position: fixed; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; z-index: 9999; transition: opacity .4s;
+  }
+  #admin-splash img { width: 200px; max-width: 60vw; border-radius: 20px; filter: drop-shadow(0 4px 16px rgba(74,55,40,.18)); }
+  #admin-splash .s-title { font-size: 1.2rem; color: var(--primary); letter-spacing: .08em; font-weight: 700; }
+  #admin-splash .s-sub { font-size: .85rem; color: var(--text-dim); }
+  #admin-splash.hide { opacity: 0; pointer-events: none; }
+#staging-heading{position:fixed;inset:0 0 auto;z-index:2147483647;background:#124c87;color:white;text-align:center;font:bold 14px/26px system-ui;padding-top:env(safe-area-inset-top)}html{border-top:calc(26px + env(safe-area-inset-top)) solid #124c87}#header,.topbar{background:#124c87!important}.login-title{color:#124c87!important}</style>
+</head>
+<body><div id="staging-heading">STAGING · Test data</div>
+
+<!-- ── SPLASH ── -->
+<div id="admin-splash">
+  <img src="WDC_adminApp.png" alt="WDC Collections" onerror="this.style.display='none'">
+  <div class="s-title">WDC COLLECTIONS</div>
+  <div class="s-sub">Wyoming Dinosaur Center</div>
+</div>
+<script>
+  window.addEventListener('load', () => setTimeout(() => {
+    const s = document.getElementById('admin-splash');
+    if (s) { s.classList.add('hide'); setTimeout(() => s.remove(), 500); }
+  }, 500));
+</script>
+
+<!-- ── LOGIN ── -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="org">Wyoming Dinosaur Center</div>
+      <div class="app">Collections</div>
+    </div>
+    <div class="login-error" id="login-error"></div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input class="form-input" type="email" id="login-email" placeholder="you@example.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Password</label>
+      <input class="form-input" type="password" id="login-password" placeholder="••••••••"
+             onkeydown="if(event.key==='Enter') doLogin()">
+    </div>
+    <button class="btn btn-primary" style="width:100%;margin-top:4px" onclick="doLogin()" id="login-btn">
+      Sign In
+    </button>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="app-screen" style="display:none">
+
+  <div class="app-header">
+    <div class="header-left">
+      <div class="header-brand">WDC Collections</div>
+      <nav class="header-tabs">
+        <div class="header-tab"        data-tab="users"     onclick="switchTab('users')" style="display:none">Users</div>
+        <div class="header-tab active" data-tab="sites"     onclick="switchTab('sites')">Sites</div>
+        <div class="header-tab"        data-tab="specimens" onclick="switchTab('specimens')">Specimens</div>
+        <div class="header-tab"        data-tab="info"      onclick="switchTab('info')">Info</div>
+      </nav>
+    </div>
+    <div class="header-right">
+      <span class="db-status" title="Checking database…"><span class="db-light" id="db-light"></span>DB</span>
+      <span class="role-chip" id="header-role"></span>
+      <span class="user-chip" id="header-user"></span>
+      <button class="btn btn-ghost btn-sm"
+              style="color:rgba(255,255,255,.8);border-color:rgba(255,255,255,.3)"
+              onclick="doSignOut()">Sign out</button>
+    </div>
+  </div>
+
+  <!-- USERS TAB -->
+  <div class="tab-view active" id="tab-users">
+
+    <div class="invite-bar">
+      <div class="fg">
+        <label class="fl">Email address</label>
+        <input type="email" id="invite-email" placeholder="name@example.com">
+      </div>
+      <div class="fg">
+        <label class="fl">Role</label>
+        <select id="invite-role">
+          <option value="intern">Intern</option>
+          <option value="staff">Staff</option>
+          <option value="management">Management</option>
+          <option value="researcher">Researcher</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <button class="btn btn-gold" id="invite-btn" onclick="doInvite()">+ New User</button>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto;align-self:center" onclick="loadUsers()">↻ Refresh</button>
+    </div>
+
+    <div class="users-body">
+      <div class="columns-area" id="role-columns">
+        <div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:40px">Loading…</div>
+      </div>
+      <aside class="user-detail" id="user-detail">
+        <div class="user-detail-empty">Select a user to see their details.</div>
+      </aside>
+    </div>
+
+  </div>
+
+  <!-- SITES TAB -->
+  <div class="tab-view" id="tab-sites">
+    <div class="sites-filterbar">
+      <div class="sites-fg">
+        <label>Formation</label>
+        <select id="sites-formation" onchange="sitesOnFormationChange()"></select>
+      </div>
+      <div class="sites-fg">
+        <label>Species</label>
+        <select id="sites-filter-taxon" onchange="sitesApplyFilters()"><option value="">All species</option></select>
+      </div>
+      <div class="sites-fg">
+        <label>Epoch</label>
+        <select id="sites-filter-epoch" onchange="sitesApplyFilters()"><option value="">All epochs</option></select>
+      </div>
+      <label class="sites-toggle"><input type="checkbox" id="sites-filter-hasspec" onchange="sitesApplyFilters()"> Has specimens</label>
+      <label class="sites-toggle"><input type="checkbox" id="sites-filter-archived" onchange="sitesReload()"> Include archived</label>
+      <div class="sites-fg" style="margin-left:auto">
+        <label>Base map</label>
+        <select id="sites-basemap" onchange="sitesSetBase(this.value)">
+          <option value="satellite">Satellite</option>
+          <option value="topo">Topographic</option>
+          <option value="street">Street</option>
+        </select>
+      </div>
+      <label class="sites-toggle"><input type="checkbox" id="sites-geology" onchange="sitesToggleGeology(this.checked)"> Geology overlay</label>
+    </div>
+
+    <div class="sites-body">
+      <div class="sites-col sites-list-col">
+        <div class="sites-list-head" id="sites-list-head">Sites</div>
+        <div id="sites-list"></div>
+      </div>
+      <div class="sites-col sites-map-col">
+        <div id="sites-map"></div>
+      </div>
+      <div class="sites-col sites-detail-col">
+        <button class="btn btn-gold" style="width:100%;margin-bottom:12px" onclick="sitesNew()">+ New Site</button>
+        <div class="gps-pick-note" id="sites-gps-note">Click the map to set GPS coordinates.</div>
+        <div id="sites-detail"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPECIMENS TAB (Intake + Catalog live here) -->
+  <div class="tab-view" id="tab-specimens">
+
+    <!-- Browse / list view -->
+    <div id="specs-browse-wrap">
+      <div class="subtab-bar">
+        <div class="subtab active" data-subtab="browse"  onclick="switchSubtab('browse')">Catalog</div>
+        <div class="subtab"        data-subtab="intake"  onclick="switchSubtab('intake')">Intake</div>
+      </div>
+
+      <!-- CATALOG (browse / search / edit all specimens) -->
+      <div class="subtab-view active" id="subtab-browse">
+        <div class="specs-filterbar">
+          <input class="specs-search" id="specs-search" placeholder="Search catalog #, taxon, element…" oninput="specsDebouncedSearch()">
+          <select id="specs-f-site"       onchange="specsLoad()"><option value="">All sites</option></select>
+          <select id="specs-f-formation"  onchange="specsLoad()"><option value="">All formations</option></select>
+          <select id="specs-f-taxon"      onchange="specsLoad()"><option value="">All taxa</option></select>
+          <select id="specs-f-collection" onchange="specsLoad()">
+            <option value="">Any stage</option>
+            <option value="FIELD">Field</option>
+            <option value="PREP">Prep</option>
+            <option value="CATALOG">Cataloged</option>
+          </select>
+          <label class="sites-toggle"><input type="checkbox" id="specs-f-needscat" onchange="specsLoad()"> Needs cataloging</label>
+          <span style="margin-left:auto;display:flex;gap:8px">
+            <button class="btn btn-gold btn-sm" onclick="specsNew()">+ New specimen</button>
+            <button class="btn btn-ghost btn-sm" onclick="specsLoad()">↻ Refresh</button>
+            <button class="btn btn-ghost btn-sm" onclick="specsExportCsv()">⇩ Export CSV</button>
+          </span>
+        </div>
+        <div id="specs-list"></div>
+      </div>
+
+      <!-- INTAKE (scaffold) -->
+      <div class="subtab-view" id="subtab-intake">
+        <div class="intake-bar">
+          <button class="btn btn-gold btn-sm" onclick="document.getElementById('intake-file').click()">⇪ Upload sheet(s)</button>
+          <input type="file" id="intake-file" accept="image/*,application/pdf" multiple style="display:none" onchange="intakeUpload(this.files)">
+          <select id="intake-filter" onchange="intakeLoadQueue()">
+            <option value="review">Needs review</option>
+            <option value="all">All</option>
+            <option value="queued">Queued</option>
+            <option value="extracted">Extracted</option>
+            <option value="error">Errors</option>
+            <option value="committed">Committed</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" onclick="intakeLoadQueue()">↻ Refresh</button>
+          <span id="intake-upstatus" style="font-size:.8rem;color:var(--text-dim)"></span>
+        </div>
+        <div class="intake-body">
+          <div class="intake-queue" id="intake-queue"></div>
+          <div class="intake-review" id="intake-review">
+            <div class="intake-empty">Select a scanned sheet from the queue to review its extracted data.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail view (shown when a specimen is opened) -->
+    <div id="specs-detail" style="display:none"></div>
+  </div>
+
+  <!-- INFO TAB (Links + Reference Data) -->
+  <div class="tab-view" id="tab-info">
+    <div class="subtab-bar">
+      <div class="subtab active" data-subtab="info-links" onclick="switchSubtab('info-links')">Links</div>
+      <div class="subtab"        data-subtab="info-ref"   onclick="switchSubtab('info-ref')">Reference Data</div>
+    </div>
+
+    <!-- Reference Data manager -->
+    <div class="subtab-view" id="subtab-info-ref">
+      <div class="ref-page">
+        <div class="ref-toolbar">
+          <div class="ref-type-tabs">
+            <button class="ref-type active" data-ref="formations"   onclick="refSelect('formations')">Formations</button>
+            <button class="ref-type"        data-ref="genera"        onclick="refSelect('genera')">Genera</button>
+            <button class="ref-type"        data-ref="taxa"          onclick="refSelect('taxa')">Taxa</button>
+            <button class="ref-type"        data-ref="elements"      onclick="refSelect('elements')">Elements</button>
+            <button class="ref-type"        data-ref="vocabularies"  onclick="refSelect('vocabularies')">Vocabularies</button>
+          </div>
+          <div style="margin-left:auto;display:flex;gap:8px">
+            <button class="btn btn-ghost btn-sm" onclick="refLoad()">↻ Refresh</button>
+            <button class="btn btn-gold btn-sm"  onclick="refOpenEditor(null)">+ Add</button>
+          </div>
+        </div>
+        <div id="ref-table-wrap"><div class="ref-empty">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- Links -->
+    <div class="subtab-view active" id="subtab-info-links">
+    <div class="info-page">
+      <h2>WDC Digital Collections</h2>
+      <p class="info-subtitle">Key links for the development and administration of this system.</p>
+
+      <div class="info-section">
+        <div class="info-section-title">Development</div>
+        <a class="info-link" href="https://github.com/WyomingDinosaurCenter" target="_blank">
+          <div class="info-link-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
+              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+            </svg>
+          </div>
+          <div class="info-link-body">
+            <div class="info-link-title">GitHub — WyomingDinosaurCenter</div>
+            <div class="info-link-url">github.com/WyomingDinosaurCenter</div>
+          </div>
+          <div class="info-link-arrow">↗</div>
+        </a>
+        <a class="info-link" href="https://supabase.com/dashboard/project/numaywmbqrnrxpzugswu" target="_blank">
+          <div class="info-link-icon" style="background:#1c7a3b;color:white">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
+              <path d="M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C.163 12.88.752 14 1.79 14h9.033l.115 8.95c.015.987 1.262 1.41 1.874.638l9.262-11.653c.6-.83.013-1.948-1.024-1.948h-9.027L11.9 1.036z"/>
+            </svg>
+          </div>
+          <div class="info-link-body">
+            <div class="info-link-title">Supabase — Database &amp; Auth</div>
+            <div class="info-link-url">supabase.com/dashboard</div>
+          </div>
+          <div class="info-link-arrow">↗</div>
+        </a>
+      </div>
+
+      <div class="info-section">
+        <div class="info-section-title">Documentation</div>
+        <a class="info-link" href="https://github.com/WyomingDinosaurCenter/docs/blob/main/WDC-DigitalCollectionProposal-v3.pdf" target="_blank">
+          <div class="info-link-icon" style="background:#a02020;color:white">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z"/>
+            </svg>
+          </div>
+          <div class="info-link-body">
+            <div class="info-link-title">WDC Digital Collections Proposal v3</div>
+            <div class="info-link-url">WDC-DigitalCollectionProposal-v3.pdf</div>
+          </div>
+          <div class="info-link-arrow">↗</div>
+        </a>
+        <a class="info-link" href="https://paleobiodb.org" target="_blank">
+          <div class="info-link-icon" style="background:#2c5f8a;color:white">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+              <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+          </div>
+          <div class="info-link-body">
+            <div class="info-link-title">Paleobiology Database (PBDB)</div>
+            <div class="info-link-url">paleobiodb.org — genus/occurrence data &amp; taxon IDs</div>
+          </div>
+          <div class="info-link-arrow">↗</div>
+        </a>
+        <a class="info-link" href="https://dwc.tdwg.org" target="_blank">
+          <div class="info-link-icon" style="background:#3a7d44;color:white">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+          </div>
+          <div class="info-link-body">
+            <div class="info-link-title">Darwin Core standard</div>
+            <div class="info-link-url">dwc.tdwg.org — biodiversity data standard (+ PaleoContext)</div>
+          </div>
+          <div class="info-link-arrow">↗</div>
+        </a>
+      </div>
+
+      <div class="info-section">
+        <div class="info-section-title">Data Conventions</div>
+        <div class="info-note">
+          <strong>Taxonomy ranks.</strong> Dinosaur groups are cladistic — nested clades without fixed Linnaean ranks — so the Paleobiology Database leaves <em>order</em> mostly blank and <em>class</em> inconsistent. For consistency across cataloging and Darwin Core export, WDC adopts a uniform ranked convention: <em>kingdom</em> = Animalia, <em>phylum</em> = Chordata, <em>class</em> = Dinosauria, and <em>order</em> = Ornithischia (bird-hipped) or Saurischia (lizard-hipped); <em>family</em> is kept as assigned by PBDB. This is a deliberate choice for tidy records, even though modern phylogenetics treats Dinosauria / Saurischia / Ornithischia as unranked clades rather than a class and order.
+        </div>
+      </div>
+    </div>
+    </div><!-- end subtab-view info-links -->
+  </div>
+
+</div>
+
+<!-- ── REFERENCE EDITOR MODAL ── -->
+<div class="modal-bg" id="ref-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span id="ref-modal-title">Add</span>
+      <button class="modal-close" onclick="closeModal('ref-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="ref-modal-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost"   onclick="closeModal('ref-modal')">Cancel</button>
+      <button class="btn btn-primary" id="ref-save-btn" onclick="refSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── ROLE MODAL ── -->
+<div class="modal-bg" id="role-modal">
+  <div class="modal">
+    <div class="modal-header">
+      Change Role
+      <button class="modal-close" onclick="closeModal('role-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">User</label>
+        <div id="role-modal-user" style="font-weight:600;font-size:.9rem"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">New Role</label>
+        <select class="form-select" id="role-modal-select">
+          <option value="intern">Intern</option>
+          <option value="staff">Staff</option>
+          <option value="management">Management</option>
+          <option value="researcher">Researcher</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost"   onclick="closeModal('role-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="doRoleUpdate()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── CONFIRM MODAL ── -->
+<div class="modal-bg" id="confirm-modal">
+  <div class="modal">
+    <div class="modal-header" id="confirm-title">Confirm</div>
+    <div class="modal-body">
+      <div class="confirm-text" id="confirm-text"></div>
+      <div class="confirm-sub"  id="confirm-sub"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost"  onclick="closeModal('confirm-modal')">Cancel</button>
+      <button class="btn btn-danger" id="confirm-ok-btn" onclick="confirmAction()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── INVITE LINK MODAL ── -->
+<div class="modal-bg" id="invite-link-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span id="invite-link-title">Invite Sent</span>
+      <button class="modal-close" onclick="closeModal('invite-link-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:.85rem;margin-bottom:10px" id="invite-link-desc">
+        An email was sent to <strong id="invite-link-email"></strong>. As a backup, you can also copy this link and send it directly. It expires in 24 hours.
+      </p>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="form-input" id="invite-link-url" readonly style="font-size:.75rem;background:#f5f5f5">
+        <button class="btn btn-gold btn-sm" onclick="copyInviteLink()">Copy</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closeModal('invite-link-modal')">Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="spec-lightbox" onclick="if(event.target===this)specLightbox()">
+  <button class="lb-close" onclick="specLightbox()">✕</button>
+  <img id="spec-lightbox-img" src="" alt="">
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────
+const SUPABASE_URL  = 'https://numaywmbqrnrxpzugswu.supabase.co';
+const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51bWF5d21icXJucnhwenVnc3d1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNjIwMDQsImV4cCI6MjExMTYzODAwNH0._DD2C5PVVTsvTromfd8ojXeDiwGC-22XZaxdouH-tLw";
+const FUNCTION_URL  = `${SUPABASE_URL}/functions/v1/admin-users`;
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// ── STATE ─────────────────────────────────────────────────────
+let currentUser    = null;
+let currentSession = null;
+let currentRole    = null;
+let pendingAction  = null;
+let roleTargetId   = null;
+let selectedUser = null; // the single currently-selected user profile
+
+// ── INIT ──────────────────────────────────────────────────────
+db.auth.onAuthStateChange((event, session) => {
+  currentSession = session;
+  if (!session?.user) showLogin();
+});
+
+function showApp()   { document.getElementById('login-screen').style.display = 'none';
+                       document.getElementById('app-screen').style.display = 'block'; }
+function showLogin() { document.getElementById('login-screen').style.display = 'flex';
+                       document.getElementById('app-screen').style.display = 'none'; }
+
+// ── TABS ──────────────────────────────────────────────────────
+function switchTab(name) {
+  if (name === 'users' && currentRole !== 'admin') return; // Users is admin-only
+  if (name === 'info' && currentRole !== 'admin' && currentRole !== 'management') return; // Info: admin/management only
+  document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.header-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(`tab-${name}`).classList.add('active');
+  document.querySelector(`[data-tab="${name}"]`).classList.add('active');
+  if (name === 'sites') sitesInit();
+  if (name === 'specimens') specsInit();
+}
+
+// ── Database connection light ─────────────────────────────────
+let dbCheckTimer = null;
+function setDbLight(ok, title) {
+  const light = document.getElementById('db-light');
+  if (!light) return;
+  light.classList.toggle('ok', ok);
+  const wrap = light.closest('.db-status');
+  if (wrap) wrap.title = title;
+}
+async function checkDbConnection() {
+  if (!navigator.onLine) { setDbLight(false, 'Offline — no network connection'); return; }
+  try {
+    // Lightweight round-trip to Supabase (count only, no rows) on an always-present table.
+    const { error } = await db.from('profiles').select('id', { head: true, count: 'exact' });
+    setDbLight(!error, error ? ('Database error: ' + error.message) : 'Connected to Supabase');
+  } catch (e) {
+    setDbLight(false, 'Supabase unreachable');
+  }
+}
+function startDbMonitor() {
+  checkDbConnection();
+  clearInterval(dbCheckTimer);
+  dbCheckTimer = setInterval(checkDbConnection, 25000); // re-check every 25s
+  window.addEventListener('online', checkDbConnection);
+  window.addEventListener('offline', checkDbConnection);
+}
+
+// Reflect the signed-in user's role in the header and available tabs.
+function applyRoleUI(role) {
+  currentRole = role || 'staff';
+  const usersTab = document.querySelector('[data-tab="users"]');
+  if (usersTab) usersTab.style.display = (currentRole === 'admin') ? '' : 'none';
+  const infoTab = document.querySelector('[data-tab="info"]');
+  if (infoTab) infoTab.style.display = (currentRole === 'admin' || currentRole === 'management') ? '' : 'none';
+  const chip = document.getElementById('header-role');
+  if (chip) chip.textContent = currentRole.charAt(0).toUpperCase() + currentRole.slice(1);
+}
+
+// Sub-tabs within a top-level tab (Specimens: Intake/Catalog; Info: Links/Reference Data).
+// Scoped to the containing tab so the two groups don't clobber each other.
+function switchSubtab(name) {
+  const tab = document.querySelector(`[data-subtab="${name}"]`).closest('.tab-view');
+  tab.querySelectorAll('.subtab-view').forEach(v => v.classList.remove('active'));
+  tab.querySelectorAll('.subtab').forEach(t => t.classList.remove('active'));
+  tab.querySelector(`#subtab-${name}`).classList.add('active');
+  tab.querySelector(`[data-subtab="${name}"]`).classList.add('active');
+  if (name === 'info-ref' && !refState.loaded) refSelect(refState.type);
+  if (name === 'browse') specsLoad();
+  if (name === 'intake') intakeInit();
+}
+
+// ── AUTH ──────────────────────────────────────────────────────
+async function doLogin() {
+  const email    = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const btn      = document.getElementById('login-btn');
+  const errEl    = document.getElementById('login-error');
+  errEl.style.display = 'none';
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled  = true;
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  btn.textContent = 'Sign In';
+  btn.disabled    = false;
+  if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
+
+  currentSession = data.session; // ensure session is available for callFunction
+  currentUser    = data.user;    // used for created_by + "you" tag
+
+  // Any user with a profile/role may use the desktop app; features are gated by role.
+  const { data: profile } = await db
+    .from('profiles').select('role,full_name').eq('id', data.user.id).single();
+  const role = profile?.role;
+  if (!role) {
+    errEl.textContent = 'No role assigned to this account — contact an administrator.';
+    errEl.style.display = 'block';
+    await db.auth.signOut();
+    return;
+  }
+  document.getElementById('header-user').textContent = profile.full_name || data.user.email;
+  applyRoleUI(role);
+  showApp();
+  startDbMonitor();
+  // Land admins on Users; everyone else on Sites.
+  if (role === 'admin') { switchTab('users'); loadUsers(); }
+  else { switchTab('sites'); }
+}
+
+async function doSignOut() { await db.auth.signOut(); }
+
+// ── LOAD USERS ────────────────────────────────────────────────
+// Roles grouped into columns (some roles will have very few users).
+// Each entry is a grid column; a column holds one or more stacked boxes.
+const USER_COLUMNS = [
+  [ { title: 'Admin',      roles: ['admin'] },
+    { title: 'Management', roles: ['management'] } ],                 // Admin stacked above Management
+  [ { title: 'Staff',      roles: ['staff', 'registrar'] } ],         // 'registrar' kept only so legacy records show as Staff
+  [ { title: 'Intern',     roles: ['intern'] } ],
+  [ { title: 'Researcher', roles: ['researcher'] } ]
+];
+const ROLE_LABEL = { admin:'Admin', management:'Management', registrar:'Staff', staff:'Staff', researcher:'Researcher', intern:'Intern' };
+const ROLE_COLOR = { admin:'#4A3728', management:'#A07840', registrar:'#276C27', staff:'#276C27', researcher:'#601060', intern:'#C06C00' };
+const ROLE_RANK  = { admin:0, management:1, registrar:3, staff:3, researcher:4, intern:5 };
+
+let usersById = {};
+
+async function loadUsers() {
+  const container = document.getElementById('role-columns');
+  container.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:40px">Loading…</div>';
+
+  const { data: profiles, error } = await db
+    .from('profiles')
+    .select('id, email, full_name, phone, mailing_address, role, created_at')
+    .order('full_name');
+
+  if (error) {
+    container.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--danger);padding:40px">${error.message}</div>`;
+    return;
+  }
+
+  usersById = {};
+  profiles.forEach(p => usersById[p.id] = p);
+  selectedUser = null;
+  renderUserDetail(null);
+
+  const renderBox = box => {
+    const users = profiles
+      .filter(p => box.roles.includes(p.role))
+      .sort((a, b) => (ROLE_RANK[a.role] - ROLE_RANK[b.role]) || (a.full_name || a.email).localeCompare(b.full_name || b.email));
+    return `
+      <div class="role-column">
+        <div class="role-col-header">
+          <div class="role-col-title">
+            <span>${box.title}</span>
+            <span class="role-col-count">${users.length}</span>
+          </div>
+        </div>
+        <div class="role-col-body">
+          ${users.length === 0
+            ? `<div class="col-empty">None</div>`
+            : users.map(p => {
+                const isMe = p.id === currentUser?.id;
+                const initials = (p.full_name || p.email).slice(0, 2).toUpperCase();
+                return `
+                  <div class="user-card role-${p.role}" id="card-${p.id}" onclick="selectUser('${p.id}')">
+                    <div class="user-avatar">${initials}</div>
+                    <div class="user-card-info">
+                      <div class="user-card-name">${p.full_name || '—'} ${isMe ? '<span class="you-tag">(you)</span>' : ''}</div>
+                      <div class="user-card-email">${p.email}</div>
+                      ${box.showRole ? `<div class="user-card-role">${ROLE_LABEL[p.role] || p.role}</div>` : ''}
+                    </div>
+                  </div>`;
+              }).join('')
+          }
+        </div>
+      </div>`;
+  };
+
+  container.innerHTML = USER_COLUMNS.map(col =>
+    `<div class="role-col-stack">${col.map(renderBox).join('')}</div>`
+  ).join('');
+}
+
+// ── SELECTION (single user across the whole page) ─────────────
+function selectUser(userId) {
+  const alreadySelected = selectedUser?.id === userId;
+  document.querySelectorAll('#role-columns .user-card.selected').forEach(c => c.classList.remove('selected'));
+  if (alreadySelected) { selectedUser = null; renderUserDetail(null); return; }
+  document.getElementById(`card-${userId}`)?.classList.add('selected');
+  selectedUser = usersById[userId] || null;
+  renderUserDetail(selectedUser);
+}
+
+function renderUserDetail(p) {
+  const el = document.getElementById('user-detail');
+  if (!el) return;
+  if (!p) { el.innerHTML = '<div class="user-detail-empty">Select a user to see their details.</div>'; return; }
+  const isMe = p.id === currentUser?.id;
+  const initials = (p.full_name || p.email).slice(0, 2).toUpperCase();
+  const color = ROLE_COLOR[p.role] || 'var(--primary)';
+  const fld = (label, val) =>
+    `<div class="ud-field"><div class="ud-label">${label}</div><div class="ud-value${val ? '' : ' empty'}">${val ? String(val).replace(/</g,'&lt;') : 'Not provided'}</div></div>`;
+  const joined = p.created_at ? new Date(p.created_at).toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric' }) : null;
+  el.innerHTML = `
+    <div class="ud-head">
+      <div class="ud-avatar" style="background:${color}">${initials}</div>
+      <div>
+        <div class="ud-name">${p.full_name || '—'} ${isMe ? '<span class="you-tag2">(you)</span>' : ''}</div>
+        <span class="ud-rolebadge" style="background:${color}">${ROLE_LABEL[p.role] || p.role}</span>
+      </div>
+    </div>
+    ${fld('Email', p.email)}
+    ${fld('Phone', p.phone)}
+    ${fld('Mailing address', p.mailing_address)}
+    ${fld('Member since', joined)}
+    <div class="ud-actions">
+      <button class="btn btn-primary" onclick="openRoleModalForSelected()">Change Role</button>
+      <button class="btn btn-gold" onclick="confirmResetForSelected()">Send Password Reset</button>
+      <button class="btn btn-danger" onclick="confirmDeleteForSelected()" ${isMe ? 'disabled title="You cannot delete your own account"' : ''}>Delete User</button>
+    </div>`;
+}
+
+// ── ACTION HANDLERS (operate on the selected user) ────────────
+function openRoleModalForSelected() { if (selectedUser) openRoleModal(selectedUser.id, selectedUser.email, selectedUser.role); }
+function confirmResetForSelected()  { if (selectedUser) confirmReset(selectedUser.email); }
+function confirmDeleteForSelected() { if (selectedUser && selectedUser.id !== currentUser?.id) confirmDelete(selectedUser.id, selectedUser.email); }
+
+// ── INVITE ────────────────────────────────────────────────────
+async function doInvite() {
+  const email = document.getElementById('invite-email').value.trim();
+  const role  = document.getElementById('invite-role').value;
+  const btn   = document.getElementById('invite-btn');
+  if (!email) { showToast('Enter an email address', true); return; }
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled  = true;
+  const res = await callFunction({ action: 'invite', email, role });
+  btn.textContent = '+ New User';
+  btn.disabled    = false;
+  if (res.error) { showToast(res.error, true); return; }
+  document.getElementById('invite-email').value = '';
+  setTimeout(loadUsers, 1500);
+  if (res.invite_link) showInviteLink(email, res.invite_link, { emailed: res.emailed, message: res.message });
+  else showToast(res.message || `Invite emailed to ${email}`);
+}
+
+// ── ROLE MODAL ────────────────────────────────────────────────
+function openRoleModal(userId, email, currentRole) {
+  roleTargetId = userId;
+  document.getElementById('role-modal-user').textContent = email;
+  document.getElementById('role-modal-select').value = currentRole;
+  openModal('role-modal');
+}
+
+async function doRoleUpdate() {
+  const role = document.getElementById('role-modal-select').value;
+  const res  = await callFunction({ action: 'update_role', userId: roleTargetId, role });
+  if (res.error) { showToast(res.error, true); return; }
+  showToast('Role updated');
+  closeModal('role-modal');
+  loadUsers();
+}
+
+// ── CONFIRM HELPERS ───────────────────────────────────────────
+function confirmReset(email) {
+  document.getElementById('confirm-title').textContent  = 'Send Password Reset';
+  document.getElementById('confirm-text').textContent   = `Send a password reset email to ${email}?`;
+  document.getElementById('confirm-sub').textContent    = 'They will receive a link to set a new password.';
+  document.getElementById('confirm-ok-btn').textContent = 'Send Reset Email';
+  document.getElementById('confirm-ok-btn').className   = 'btn btn-gold';
+  pendingAction = async () => {
+    const res = await callFunction({ action: 'reset_password', email });
+    if (res.error) { showToast(res.error, true); return; }
+    if (res.reset_link) showInviteLink(email, res.reset_link, { kind: 'reset', emailed: res.emailed, message: res.message });
+    else showToast(res.message || `Reset email sent to ${email}`);
+  };
+  openModal('confirm-modal');
+}
+
+function confirmDelete(userId, email) {
+  document.getElementById('confirm-title').textContent  = 'Delete User';
+  document.getElementById('confirm-text').textContent   = `Delete ${email}?`;
+  document.getElementById('confirm-sub').textContent    = 'They will be immediately locked out of all WDC apps.';
+  document.getElementById('confirm-ok-btn').textContent = 'Delete';
+  document.getElementById('confirm-ok-btn').className   = 'btn btn-danger';
+  pendingAction = async () => {
+    const res = await callFunction({ action: 'deactivate', userId });
+    if (res.error) { showToast(res.error, true); return; }
+    showToast(`${email} deleted`);
+    loadUsers();
+  };
+  openModal('confirm-modal');
+}
+
+async function confirmAction() {
+  closeModal('confirm-modal');
+  if (pendingAction) { await pendingAction(); pendingAction = null; }
+}
+
+// ── EDGE FUNCTION ─────────────────────────────────────────────
+async function callFunction(body) {
+  try {
+    const res = await fetch(FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${currentSession.access_token}`
+      },
+      body: JSON.stringify(body)
+    });
+    return await res.json();
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// ── MODAL / TOAST ─────────────────────────────────────────────
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className   = 'show' + (isError ? ' error' : '');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.className = ''; }, 3000);
+}
+
+function showInviteLink(email, link, opts) {
+  opts = opts || {};
+  const isReset = opts.kind === 'reset';
+  const emailed = opts.emailed !== false; // default to "emailed" unless told otherwise
+  const noun = isReset ? 'password-reset' : 'invite';
+  document.getElementById('invite-link-title').textContent =
+    emailed ? (isReset ? 'Password Reset Sent' : 'Invite Sent')
+            : (isReset ? 'Reset Link Ready' : 'Invite Link Ready');
+  // Prefer the server's precise message (e.g. "already has an account") when provided.
+  const desc = opts.message
+    ? `${opts.message} The link expires in 24 hours.`
+    : (emailed
+        ? `A ${noun} email was sent to ${email}. As a backup, you can also copy this link and send it directly. It expires in 24 hours.`
+        : `Email could not be sent — copy this ${noun} link and send it to ${email} directly. It expires in 24 hours.`);
+  document.getElementById('invite-link-desc').textContent = desc;
+  document.getElementById('invite-link-url').value = link || '';
+  openModal('invite-link-modal');
+}
+
+function copyInviteLink() {
+  const input = document.getElementById('invite-link-url');
+  navigator.clipboard.writeText(input.value)
+    .then(() => showToast('Link copied'))
+    .catch(() => { input.select(); document.execCommand('copy'); showToast('Link copied'); });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  INTAKE  (upload scan · review extracted data · commit to catalog)
+// ══════════════════════════════════════════════════════════════
+const INTAKE_ENUMS = {
+  yesno:   ['Yes', 'No'],
+  preCond: ['Unbroken', 'Broken', 'Shattered', 'Weathered', 'Eroded', 'Pathologic'],
+  curCond: ['Unbroken', 'Broken', 'Shattered', 'Weathered', 'Eroded', 'Oxidized'],
+  chems:   ['Thin Cyano', 'Thick Cyano', 'Accelerator', 'None']
+};
+
+// Field tuple: [key, label, type, enumKeyOr'radial'point, radialSlot]
+// Radial tuples carry the point letter + slot: ['__radAm1','Radial A — Stake N (cm)','radial','A','m1']
+const _ID     = { title: 'Identification', fields: [
+  ['catalogNumber','Specimen #','text'], ['scientificName','Taxon','text'], ['verbatimElement','Element','text'] ]};
+const _DISC   = { title: 'Discovery', fields: [
+  ['eventDate','Date discovered','text'], ['recordedBy','Discovered by','text'],
+  ['inSitu','In situ','select','yesno'], ['approxPositionKnown','Approx. position known','select','yesno'],
+  ['boneMissingPct','Bone % missing','text'] ]};
+const _COND   = { title: 'Condition & Chemicals', fields: [
+  ['preDepositionalPct','Pre-dep % complete','text'],
+  ['preDepositionalCondition','Pre-dep condition','multi','preCond'],
+  ['currentCondition','Current condition','multi','curCond'],
+  ['chemicalsApplied','Chemicals used','multi','chems'],
+  ['internStaff','Intern / staff','text'] ]};
+const _REMOVAL = { title: 'Removal & Storage', fields: [
+  ['dateCollected','Date collected','text'], ['collectedBy','Collected by','text'],
+  ['removalMethod','Removal method','text'], ['tempStorageLocation','Temp storage location','text'],
+  ['staffSignature','Staff signature','text'] ]};
+const _NOTES  = { title: 'Notes', fields: [
+  ['occurrenceRemarks','Comments','textarea'], ['cameraNumber','Camera #','text'], ['pictureNumber','Picture #','text'] ]};
+
+// Fragment sheet (2-up): Radial Point A only
+const INTAKE_GROUPS_FRAGMENT = [
+  _ID, _DISC, _COND,
+  { title: 'Measurements', fields: [
+    ['orientationDegrees','Orientation °','number'], ['plungeDegrees','Plunge °','number'],
+    ['maxLengthCm','Max length (cm)','number'], ['midWidthCm','Width mid (cm)','number'],
+    ['__radAm1','Radial A — Stake N (cm)','radial','A','m1'], ['__radAm2','Radial A — Stake S (cm)','radial','A','m2'] ]},
+  _REMOVAL, _NOTES
+];
+
+// Field sheet (1-up, full page): Radial Points A–D + extra field-logistics
+const INTAKE_GROUPS_FIELD = [
+  _ID, _DISC, _COND,
+  { title: 'Measurements', fields: [
+    ['orientationDegrees','Orientation °','number'], ['plungeDegrees','Plunge °','number'],
+    ['maxLengthCm','Max length (cm)','number'], ['midWidthCm','Width mid (cm)','number'],
+    ['__radAm1','Radial A — Stake 1 (cm)','radial','A','m1'], ['__radAm2','Radial A — Stake 2 (cm)','radial','A','m2'],
+    ['__radBm1','Radial B — Stake 1 (cm)','radial','B','m1'], ['__radBm2','Radial B — Stake 2 (cm)','radial','B','m2'],
+    ['__radCm1','Radial C — Stake 1 (cm)','radial','C','m1'], ['__radCm2','Radial C — Stake 2 (cm)','radial','C','m2'],
+    ['__radDm1','Radial D — Stake 1 (cm)','radial','D','m1'], ['__radDm2','Radial D — Stake 2 (cm)','radial','D','m2'] ]},
+  { title: 'Field details', fields: [
+    ['geologicRemarks','Geologic info','textarea'], ['associationsRemarks','Associations / articulations','textarea'],
+    ['jacketIncludedNumbers','Jacket included #s','text'], ['readyForRemoval','Ready for removal','select','yesno'],
+    ['dateMapped','Date mapped','text'], ['mappedBy','Mapped by','text'],
+    ['placedOnMapBy','Placed on map by','text'], ['placedOnMapDate','Placed on map date','text'] ]},
+  _REMOVAL, _NOTES
+];
+
+// Field Specimen Sheet Journal (up to 4-up): a work-log record
+const INTAKE_GROUPS_JOURNAL = [
+  _ID,
+  { title: 'Journal entry', fields: [
+    ['eventDate','Date','text'], ['internStaff','Intern / staff','text'], ['programFamily','Program family','text'],
+    ['fieldIdChanged','Field ID changed','select','yesno'], ['currentCondition','Current condition','multi','curCond'],
+    ['boneMissingPct','Bone % missing','text'] ]},
+  { title: 'Work done', fields: [ ['workDoneToFossil','Work done to fossil','textarea'] ]}
+];
+
+function intakeGroupsFor(t) {
+  return t === 'journal' ? INTAKE_GROUPS_JOURNAL : t === 'field' ? INTAKE_GROUPS_FIELD : INTAKE_GROUPS_FRAGMENT;
+}
+
+const intakeState = { inited: false, selectedId: null, current: null, working: null,
+                      pageIndex: 0, specIndex: 0, pageUrls: {}, fileUrl: null };
+let intakeSaveTimer = null, intakeDirtyFlag = false;
+
+function setIntakeSaveStatus(txt) {
+  const el = document.getElementById('intake-savestatus');
+  if (el) el.textContent = txt || '';
+}
+// Called on any edit — debounces an autosave to the staging row.
+function intakeDirty() {
+  intakeDirtyFlag = true;
+  setIntakeSaveStatus('Editing…');
+  clearTimeout(intakeSaveTimer);
+  intakeSaveTimer = setTimeout(intakeAutosave, 1200);
+}
+function intakeHasPages() {
+  return !!(intakeState.working && Array.isArray(intakeState.working.pages) && intakeState.working.pages.length);
+}
+async function intakeAutosave() {
+  clearTimeout(intakeSaveTimer);
+  if (!intakeState.selectedId || !intakeHasPages()) return;
+  intakeGatherActivePage();      // capture the DOM edits of the page on screen
+  setIntakeSaveStatus('Saving…');
+  const jobId = intakeState.selectedId;
+  const { error } = await db.from('intake_jobs').update({ reviewed: intakeState.working }).eq('id', jobId);
+  intakeDirtyFlag = false;
+  setIntakeSaveStatus(error ? 'Save failed' : `Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+}
+// Persist any pending edits to the CURRENT job before switching away.
+async function intakeFlushPending() {
+  clearTimeout(intakeSaveTimer);
+  if (intakeDirtyFlag && intakeState.selectedId && intakeHasPages()) {
+    await intakeAutosave();
+  }
+}
+
+async function intakeInit() {
+  if (!intakeState.inited) { intakeState.inited = true; specsInit(); } // specsInit loads the genera reference (idempotent) for taxonomy derivation on commit
+  intakeLoadQueue();
+}
+
+async function intakeUpload(files) {
+  if (!files || !files.length) return;
+  const el = document.getElementById('intake-upstatus');
+  let ok = 0;
+  for (const f of files) {
+    el.textContent = `Uploading ${f.name}…`;
+    const path = `${Date.now()}_${f.name.replace(/[^\w.\-]/g, '_')}`;
+    const { error: upErr } = await db.storage.from('intake').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+    if (upErr) { showToast('Upload failed: ' + upErr.message, true); continue; }
+    const { error: insErr } = await db.from('intake_jobs').insert({ storage_path: path, filename: f.name, status: 'queued', created_by: currentUser?.id || null });
+    if (insErr) { showToast(insErr.message, true); continue; }
+    ok++;
+  }
+  document.getElementById('intake-file').value = '';
+  el.textContent = ok ? `${ok} sheet${ok !== 1 ? 's' : ''} uploaded — queued for extraction` : '';
+  intakeLoadQueue();
+}
+
+async function intakeLoadQueue() {
+  const wrap = document.getElementById('intake-queue');
+  wrap.innerHTML = '<div class="intake-empty">Loading…</div>';
+  const filter = document.getElementById('intake-filter').value;
+  let q = db.from('intake_jobs').select('id, filename, status, created_at, committed_ids, extracted, reviewed').order('created_at', { ascending: false }).limit(200);
+  if (filter === 'review') q = q.in('status', ['extracted', 'error']);
+  else if (filter !== 'all') q = q.eq('status', filter);
+  const { data, error } = await q;
+  if (error) { wrap.innerHTML = `<div class="intake-empty" style="color:var(--danger)">${error.message}</div>`; return; }
+  if (!data.length) { wrap.innerHTML = '<div class="intake-empty">No sheets.</div>'; return; }
+  wrap.innerHTML = data.map(j => {
+    const src = j.reviewed || j.extracted;
+    const specs = src?.pages
+      ? src.pages.reduce((n, p) => n + (p.specimens?.length || 0), 0)
+      : (src?.specimens?.length || 0);
+    return `<div class="intake-qcard${j.id === intakeState.selectedId ? ' selected' : ''}" onclick="intakeSelect('${j.id}')">
+      <div class="intake-qcard-name">${j.filename || j.id.slice(0,8)}</div>
+      <div class="intake-qcard-meta">
+        <span class="intake-stat ${j.status}">${j.status}</span>
+        ${specs ? `<span>${specs} specimen${specs!==1?'s':''}</span>` : ''}
+        <span>${new Date(j.created_at).toLocaleDateString()}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// Canonicalize any job payload into { pages: [ {index, sheetType, imagePath, specimens[]} ] }.
+// Legacy flat jobs ({specimens:[…]}) become a single page so nothing breaks.
+function intakeNormalize(data) {
+  const clone = data ? JSON.parse(JSON.stringify(data)) : null;
+  if (clone && Array.isArray(clone.pages)) {
+    clone.pages.forEach((p, i) => { p.index = p.index || i + 1; p.specimens = p.specimens || []; });
+    return clone;
+  }
+  const specimens = (clone && clone.specimens) ? clone.specimens : [];
+  return { pages: [ { index: 1, sheetType: (clone && clone.sheetType) || null, imagePath: null, specimens } ] };
+}
+
+async function intakeSelect(id) {
+  await intakeFlushPending();      // save edits to the previously-open sheet first
+  intakeDirtyFlag = false;
+  intakeState.selectedId = id;
+  intakeState.pageIndex = 0;
+  intakeState.specIndex = 0;
+  const { data: job, error } = await db.from('intake_jobs').select('*').eq('id', id).single();
+  if (error || !job) { showToast('Could not load sheet', true); return; }
+  intakeState.current = job;
+  intakeState.working = intakeNormalize(job.reviewed || job.extracted);
+
+  // Signed URLs for the original upload + each rendered page image.
+  intakeState.pageUrls = {}; intakeState.fileUrl = null;
+  const pagePaths = intakeState.working.pages.map(p => p.imagePath).filter(Boolean);
+  const paths = [job.storage_path, ...pagePaths];
+  try {
+    const { data: signed } = await db.storage.from('intake').createSignedUrls(paths, 3600);
+    (signed || []).forEach(s => {
+      if (!s.signedUrl) return;
+      if (s.path === job.storage_path) intakeState.fileUrl = s.signedUrl;
+      else intakeState.pageUrls[s.path] = s.signedUrl;
+    });
+  } catch (e) { /* fall back to no preview */ }
+
+  renderIntakeReview(job);
+  intakeLoadQueue();
+}
+
+function intakeConf(spec, key) {
+  const c = spec.confidence && spec.confidence[key];
+  if (c === undefined || c === null) return null;
+  return c;
+}
+function intakeFieldHtml(si, spec, f) {
+  const [key, label, type, enumKey] = f;
+  const id = `if-${si}-${key}`;
+  let val, confKey = key;
+  if (type === 'radial') { const pt = f[3], slot = f[4]; val = spec.radialMeasurements?.[pt]?.[slot] ?? ''; confKey = 'radialMeasurements'; }
+  else val = spec[key];
+  const conf = intakeConf(spec, confKey);
+  const low = conf !== null && conf < 0.6;
+  const confBadge = conf !== null ? `<span class="intake-conf">${Math.round(conf * 100)}%</span>` : '';
+  let field;
+  if (type === 'select') {
+    const opts = ['', ...INTAKE_ENUMS[enumKey]].map(o => `<option value="${o}" ${o === (val||'') ? 'selected' : ''}>${o || '—'}</option>`).join('');
+    field = `<select id="${id}">${opts}</select>`;
+  } else if (type === 'multi') {
+    const cur = Array.isArray(val) ? val : [];
+    field = `<div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px 0">` + INTAKE_ENUMS[enumKey].map(o =>
+      `<label style="display:inline-flex;align-items:center;gap:3px;font-size:.78rem;text-transform:none;font-weight:400;color:var(--text)"><input type="checkbox" id="ifm-${si}-${key}-${o.replace(/\s/g,'_')}" ${cur.includes(o) ? 'checked' : ''}> ${o}</label>`).join('') + `</div>`;
+  } else if (type === 'textarea') {
+    field = `<textarea id="${id}">${(val ?? '').toString().replace(/</g,'&lt;')}</textarea>`;
+  } else {
+    const t = type === 'number' ? 'number' : 'text';
+    const idr = type === 'radial' ? `if-${si}-${key}` : id;
+    field = `<input id="${idr}" type="${t}" value="${(val ?? '').toString().replace(/"/g,'&quot;')}">`;
+  }
+  const full = (type === 'textarea' || type === 'multi') ? ' full' : '';
+  return `<div class="intake-fg${full}${low ? ' low' : ''}"><label>${label}${confBadge}</label>${field}</div>`;
+}
+
+function intakeScanHtml(job, url) {
+  if (!url) return '<div class="intake-empty">Scan preview unavailable</div>';
+  const name = (job.filename || job.storage_path || '').toLowerCase();
+  const isPdf = name.endsWith('.pdf');
+  if (isPdf) {
+    return `<iframe class="intake-pdf" src="${url}#toolbar=1&view=FitH" title="scan"></iframe>
+            <a class="intake-pdf-open" href="${url}" target="_blank" rel="noopener">Open PDF in new tab ↗</a>`;
+  }
+  return `<img src="${url}" alt="scan" onclick="specLightbox('${url}')">`;
+}
+
+function intakeActivePage() {
+  const pages = intakeState.working && intakeState.working.pages;
+  return pages ? pages[intakeState.pageIndex] : null;
+}
+
+// The scan image for the active page: prefer the worker-rendered page PNG;
+// fall back to the original uploaded file (legacy jobs without page images).
+function intakePageScanHtml(job, page) {
+  const url = page && page.imagePath ? intakeState.pageUrls[page.imagePath] : null;
+  if (url) return `<img src="${url}" alt="page ${page.index}" onclick="specLightbox('${url}')">`;
+  return intakeScanHtml(job, intakeState.fileUrl);
+}
+
+function renderIntakeReview(job) {
+  const el = document.getElementById('intake-review');
+  const pages = (intakeState.working && intakeState.working.pages) || [];
+  const committed = (job.committed_ids || []).length;
+  const totalSpecs = pages.reduce((n, p) => n + (p.specimens?.length || 0), 0);
+
+  const head = (extra) => `
+    <div class="intake-review-head">
+      <div>
+        <div class="intake-review-title">${job.filename || 'Sheet'}</div>
+        <div class="intake-review-sub"><span class="intake-stat ${job.status}">${job.status}</span>${committed ? ` · ${committed} committed` : ''}${extra || ''}</div>
+      </div>
+      <div class="intake-actions">
+        <span id="intake-savestatus" class="intake-savestatus"></span>
+        <button class="btn btn-primary btn-sm" onclick="intakeCommit()" ${totalSpecs && job.status !== 'committed' ? '' : 'disabled'}>Commit ${totalSpecs || ''} to collection</button>
+      </div>
+    </div>`;
+
+  if (!totalSpecs) {
+    el.innerHTML = head() + `<div class="intake-empty">${job.status === 'queued' || job.status === 'extracting' ? 'Waiting for extraction…' : job.status === 'error' ? ('Extraction error: ' + (job.error || 'unknown')) : 'No specimens extracted from this sheet.'}</div>`;
+    setIntakeSaveStatus(''); return;
+  }
+
+  const pi = Math.min(intakeState.pageIndex || 0, pages.length - 1);
+  intakeState.pageIndex = pi;
+  const page = pages[pi];
+  const groups = intakeGroupsFor(page.sheetType);
+  const specs = page.specimens || [];
+  const si = Math.min(intakeState.specIndex || 0, Math.max(0, specs.length - 1));
+  intakeState.specIndex = si;
+
+  const pagebar = pages.length > 1 ? `<div class="intake-pagebar">` + pages.map((p, i) =>
+    `<button class="intake-pagechip${i === pi ? ' active' : ''}" onclick="intakeGoPage(${i})">Pg ${p.index || i + 1}${p.sheetType ? ` · ${p.sheetType}` : ''} · ${(p.specimens?.length || 0)}</button>`).join('') + `</div>` : '';
+
+  const tabs = `<div class="intake-spectabs">`
+    + specs.map((s, j) => `<button class="intake-spectab${j === si ? ' active' : ''}" onclick="intakeGoSpec(${j})">${j + 1}${s.catalogNumber ? ' · ' + s.catalogNumber : ''}</button>`).join('')
+    + `<button class="intake-spectab add" onclick="intakeAddSpecimen()">+ Add</button></div>`;
+
+  const panes = specs.map((s, j) => `
+    <div class="intake-spec-pane" data-si="${j}" style="display:${j === si ? 'block' : 'none'}">
+      <div class="intake-spec-head">Specimen ${j + 1}${s.catalogNumber ? ' — ' + s.catalogNumber : ''}
+        <button class="intake-spec-del" onclick="intakeRemoveSpecimen(${j})" title="Remove this specimen from the sheet">Remove</button></div>
+      ${groups.map(g => `<div class="intake-fields">${g.fields.map(f => intakeFieldHtml(j, s, f)).join('')}</div>`).join('<div style="height:4px"></div>')}
+    </div>`).join('');
+
+  el.innerHTML = head(` · ${totalSpecs} specimen${totalSpecs !== 1 ? 's' : ''}${pages.length > 1 ? ` · ${pages.length} pages` : ''}`)
+    + pagebar
+    + `<div class="intake-split">
+        <div class="intake-scan">${intakePageScanHtml(job, page)}</div>
+        <div class="intake-forms" oninput="intakeDirty()" onchange="intakeDirty()">${tabs}${panes}</div>
+      </div>`;
+  setIntakeSaveStatus('');
+}
+
+// Switch the visible specimen tab (pure show/hide — all panes stay in the DOM).
+function intakeGoSpec(j) {
+  intakeState.specIndex = j;
+  document.querySelectorAll('#intake-review .intake-spec-pane').forEach(p => { p.style.display = (+p.dataset.si === j) ? 'block' : 'none'; });
+  document.querySelectorAll('#intake-review .intake-spectab').forEach((b, i) => { if (!b.classList.contains('add')) b.classList.toggle('active', i === j); });
+}
+// Switch pages — persist the current page's edits first, then re-render.
+function intakeGoPage(i) {
+  intakeGatherActivePage();
+  intakeState.pageIndex = i;
+  intakeState.specIndex = 0;
+  renderIntakeReview(intakeState.current);
+}
+function intakeAddSpecimen() {
+  intakeGatherActivePage();
+  const p = intakeActivePage(); if (!p) return;
+  p.specimens = p.specimens || [];
+  p.specimens.push({});
+  intakeState.specIndex = p.specimens.length - 1;
+  intakeDirty();
+  renderIntakeReview(intakeState.current);
+}
+function intakeRemoveSpecimen(j) {
+  if (!confirm('Remove this specimen from the sheet? This does not delete anything already committed to the collection.')) return;
+  intakeGatherActivePage();
+  const p = intakeActivePage(); if (!p) return;
+  p.specimens.splice(j, 1);
+  intakeState.specIndex = Math.max(0, Math.min(j, p.specimens.length - 1));
+  intakeDirty();
+  renderIntakeReview(intakeState.current);
+}
+
+// Read the (possibly edited) values of the ACTIVE page back out of the DOM
+// and write them into working.pages[pageIndex].specimens.
+function intakeGatherActivePage() {
+  const page = intakeActivePage();
+  if (!page) return [];
+  const groups = intakeGroupsFor(page.sheetType);
+  const specs = page.specimens || [];
+  page.specimens = specs.map((orig, si) => {
+    const out = { ...orig };
+    groups.forEach(g => g.fields.forEach(f => {
+      const [key, , type, enumKey] = f;
+      if (type === 'multi') {
+        out[key] = INTAKE_ENUMS[enumKey].filter(o => document.getElementById(`ifm-${si}-${key}-${o.replace(/\s/g,'_')}`)?.checked);
+        if (!out[key].length) out[key] = null;
+      } else if (type === 'radial') {
+        const pt = f[3], slot = f[4];
+        const v = document.getElementById(`if-${si}-${key}`)?.value.trim() || null;
+        out.radialMeasurements = out.radialMeasurements || {};
+        out.radialMeasurements[pt] = out.radialMeasurements[pt] || {};
+        out.radialMeasurements[pt][slot] = v;
+      } else {
+        const raw = document.getElementById(`if-${si}-${key}`)?.value;
+        if (raw !== undefined) out[key] = (raw.trim() === '') ? null : (type === 'number' ? parseFloat(raw) : raw.trim());
+      }
+    }));
+    return out;
+  });
+  return page.specimens;
+}
+
+// Convert an "M/D/YY" (or similar) sheet date to ISO YYYY-MM-DD; null if unparseable.
+function intakeIsoDate(v) {
+  if (!v) return null;
+  const m = String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  let [, mo, d, y] = m; y = +y; if (y < 100) y += 2000;
+  const iso = `${y}-${String(+mo).padStart(2,'0')}-${String(+d).padStart(2,'0')}`;
+  return isNaN(Date.parse(iso)) ? null : iso;
+}
+
+function intakeToOccurrence(s) {
+  const id = crypto.randomUUID();
+  const parts = (s.scientificName || '').trim().split(/\s+/);
+  const genus = parts[0] || null, epithet = parts[1] || null;
+  const g = genus ? specsState.generaByName[genus] : null;
+  const num = v => (v === '' || v == null || isNaN(parseFloat(v))) ? null : parseFloat(v);
+  const arr = v => (Array.isArray(v) && v.length) ? v : null;
+  // Radial Points A–D (Field sheets can have all four)
+  const rm = s.radialMeasurements || {};
+  const radial = ['A','B','C','D'].map(L => { const p = rm[L]; return (p && (p.m1 || p.m2)) ? { label: L, m1: p.m1 || null, m2: p.m2 || null } : null; }).filter(Boolean);
+  // Associations / jacket contents → associated_occurrences
+  const assoc = [s.associationsRemarks, s.jacketIncludedNumbers ? ('In jacket: ' + s.jacketIncludedNumbers) : ''].filter(Boolean).join(' · ') || null;
+  // Everything without a dedicated column is preserved as labeled notes in occurrence_remarks.
+  const map = (s.dateMapped || s.mappedBy) ? ('Mapped ' + [s.dateMapped, s.mappedBy ? 'by ' + s.mappedBy : ''].filter(Boolean).join(' ')) : '';
+  const placed = (s.placedOnMapBy || s.placedOnMapDate) ? ('Placed on map ' + [s.placedOnMapDate, s.placedOnMapBy ? 'by ' + s.placedOnMapBy : ''].filter(Boolean).join(' ')) : '';
+  const remarks = [
+    s.occurrenceRemarks,
+    s.cameraNumber ? 'Camera: ' + s.cameraNumber : '',
+    s.pictureNumber ? 'Picture: ' + s.pictureNumber : '',
+    s.programFamily ? 'Program family: ' + s.programFamily : '',
+    s.fieldIdChanged ? 'Field ID changed: ' + s.fieldIdChanged : '',
+    s.workDoneToFossil ? 'Work done to fossil: ' + s.workDoneToFossil : '',
+    s.readyForRemoval ? 'Ready for removal: ' + s.readyForRemoval : '',
+    map, placed
+  ].filter(Boolean).join(' · ') || null;
+  return {
+    id, occurrence_id: id,
+    institution_code: 'WDC', collection_code: 'FIELD', basis_of_record: 'FossilSpecimen',
+    catalogNumber: s.catalogNumber || null,
+    scientific_name: s.scientificName || null,
+    genus, specific_epithet: epithet,
+    kingdom: (g && g.kingdom) || 'Animalia', phylum: g && g.phylum, class: g && g.class, order: g && g.order, family: g && g.family,
+    verbatim_element: s.verbatimElement || null,
+    eventDate: intakeIsoDate(s.eventDate),
+    recordedBy: s.recordedBy || null,
+    in_situ: s.inSitu || null,
+    approx_position_known: s.approxPositionKnown || null,
+    bone_missing_pct: s.boneMissingPct || null,
+    pre_depositional_pct: s.preDepositionalPct || null,
+    pre_depositional_condition: arr(s.preDepositionalCondition),
+    current_condition: arr(s.currentCondition),
+    chemicals_applied: arr(s.chemicalsApplied),
+    intern_staff: s.internStaff || null,
+    orientation_degrees: num(s.orientationDegrees),
+    plunge_degrees: num(s.plungeDegrees),
+    max_length_cm: num(s.maxLengthCm),
+    mid_width_cm: num(s.midWidthCm),
+    radial_measurements: radial.length ? radial : null,
+    occurrence_remarks: remarks,
+    associated_occurrences: assoc,
+    lithologic_description: s.geologicRemarks || null,
+    date_collected: intakeIsoDate(s.dateCollected),
+    collected_by: s.collectedBy || null,
+    removal_method: s.removalMethod || null,
+    temp_storage_location: s.tempStorageLocation || null,
+    staff_signature: s.staffSignature || null,
+    created_by: currentUser?.id || null,
+    sync_status: 'synced'
+  };
+}
+
+async function intakeCommit() {
+  clearTimeout(intakeSaveTimer); intakeDirtyFlag = false;
+  intakeGatherActivePage();
+  // Flatten every specimen across every page of this upload.
+  const flat = [];
+  (intakeState.working.pages || []).forEach(p => (p.specimens || []).forEach(s => flat.push(s)));
+  if (!flat.length) return;
+  if (!confirm(`Create ${flat.length} specimen record${flat.length !== 1 ? 's' : ''} in the collection from this sheet?`)) return;
+
+  const ids = [], failures = [];
+  for (const s of flat) {
+    const occ = intakeToOccurrence(s);
+    // best-effort: link to a site by the catalog-number prefix (e.g. TYA-F26-015 → TYA)
+    const prefix = (s.catalogNumber || '').split('-')[0];
+    if (prefix) {
+      const { data: loc } = await db.from('locations').select('id').eq('site_code', prefix).limit(1).maybeSingle();
+      if (loc) occ.location_id = loc.id;
+    }
+    const { error } = await db.from('occurrences').insert(occ);
+    if (error) failures.push(`${s.catalogNumber || '(no #)'}: ${/duplicate|unique/i.test(error.message) ? 'catalog # already exists' : error.message}`);
+    else ids.push(occ.id);
+  }
+
+  await db.from('intake_jobs').update({
+    reviewed: intakeState.working,
+    committed_ids: ids,
+    status: failures.length ? 'extracted' : 'committed'
+  }).eq('id', intakeState.selectedId);
+
+  if (failures.length) showToast(`Committed ${ids.length}; ${failures.length} failed — ${failures[0]}`, true);
+  else showToast(`Committed ${ids.length} specimen${ids.length !== 1 ? 's' : ''} to the collection`);
+  intakeSelect(intakeState.selectedId);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SPECIMENS PAGE  (browse · detail/catalog · media · custody · intake)
+// ══════════════════════════════════════════════════════════════
+const SPEC_PAGE = 25;
+const NOT_NULL_COLS = ['catalogNumber', 'institution_code', 'basis_of_record'];
+const CUSTODY_TYPES = ['collected','field_jacketed','transferred_to_lab','in_preparation','preparation_complete','cataloged','in_storage','on_loan','returned','on_exhibit','condition_note','other'];
+
+// Detail form layout. Each field: [column, label, type, options?]
+const SPEC_SECTIONS = [
+  { title: 'Cataloging', open: true, fields: [
+    ['catalogNumber','Catalog number','text'], ['collection_code','Stage','select',['FIELD','PREP','CATALOG']],
+    ['type_status','Type status','select',['','holotype','paratype','lectotype','neotype','syntype','referred specimen']],
+    ['institution_code','Institution','text'], ['basis_of_record','Basis of record','text'], ['occurrence_id','Occurrence ID (external)','text']
+  ]},
+  { title: 'Identification & Taxonomy', open: true, fields: [
+    ['scientific_name','Scientific name','text'], ['identified_by','Identified by','text'],
+    ['kingdom','Kingdom','text'], ['phylum','Phylum','text'], ['class','Class','text'], ['order','Order','text'],
+    ['family','Family','text'], ['genus','Genus','text'], ['specific_epithet','Specific epithet','text'],
+    ['identification_remarks','Identification remarks','textarea'], ['taxon_remarks','Taxon remarks','textarea']
+  ]},
+  { title: 'Event & Collectors', fields: [
+    ['eventDate','Event date','date'], ['recordedBy','Recorded by','text'], ['intern_staff','Intern / staff','text'], ['event_remarks','Event remarks','textarea']
+  ]},
+  { title: 'Location', fields: [
+    ['verbatim_locality','Verbatim locality','text'], ['decimal_latitude','Latitude','number'], ['decimal_longitude','Longitude','number'], ['verbatim_coordinates','Verbatim coordinates','text']
+  ]},
+  { title: 'Acquisition & Provenance', fields: [
+    ['acquisition_method','How acquired','select',['','field collection','purchase','donation','exchange / trade','bequest','transfer','unknown']],
+    ['acquisition_source','Source (donor / dealer / auction)','text'],
+    ['acquisition_date','Acquisition date','date'],
+    ['provenance_remarks','Provenance notes (original locality, prior history)','textarea']
+  ]},
+  { title: 'Geological Context', fields: [
+    ['formation','Formation','text'], ['member','Member','text'], ['bed','Bed','text'],
+    ['earliest_period_or_lowest_system','Earliest period','text'], ['earliest_epoch_or_lowest_series','Earliest epoch','text'],
+    ['lowest_biostratigraphic_zone','Biostratigraphic zone','text'], ['lithologic_description','Lithologic description','textarea']
+  ]},
+  { title: 'Element & Condition', fields: [
+    ['verbatim_element','Element','text'], ['element_side','Side','text'], ['element_remarks','Element remarks','text'],
+    ['in_situ','In situ','text'], ['approx_position_known','Approx. position known','text'],
+    ['bone_missing_pct','% bone missing','text'], ['pre_depositional_pct','% pre-depositional','text']
+  ]},
+  { title: 'Measurements', fields: [
+    ['orientation_degrees','Orientation (°)','number'], ['plunge_degrees','Plunge (°)','number'],
+    ['max_length_cm','Max length (cm)','number'], ['mid_width_cm','Mid width (cm)','number']
+  ]},
+  { title: 'Removal & Handling', fields: [
+    ['date_collected','Date collected','date'], ['collected_by','Collected by','text'], ['removal_method','Removal method','text'],
+    ['temp_storage_location','Temporary storage','text'], ['collection_date','Facility intake date','date'], ['staff_signature','Staff signature','text']
+  ]},
+  { title: 'Occurrence Notes', fields: [
+    ['occurrence_remarks','Occurrence remarks','textarea'], ['associated_occurrences','Associated occurrences','text']
+  ]},
+  { title: 'Lists (comma-separated)', arrays: [
+    ['preparations','Preparations'], ['chemicals_applied','Chemicals applied'],
+    ['current_condition','Current condition'], ['pre_depositional_condition','Pre-depositional condition']
+  ]}
+];
+
+const specsState = { inited: false, taxaByName: {}, generaByName: {}, mode: 'all',
+  offset: 0, allLoaded: false, searchTimer: null, currentId: null };
+
+function specsSpeciesInfo(name) {
+  const t = specsState.taxaByName[name];
+  const g = specsState.generaByName[(name||'').split(' ')[0]];
+  return { code: (t && t.code) || code22(name || ''), category: (t && t.category) || (g && g.category) || 'uncertain' };
+}
+
+async function specsInit() {
+  if (specsState.inited) return;
+  specsState.inited = true;
+  // reference maps for code tiles
+  const [{ data: gen }, { data: tax }] = await Promise.all([
+    db.from('genera').select('name,symbol,category,kingdom,phylum,"class","order",family'),
+    db.from('taxa').select('scientific_name,code,category')
+  ]);
+  (gen || []).forEach(g => specsState.generaByName[g.name] = {
+    symbol: g.symbol, category: g.category, kingdom: g.kingdom, phylum: g.phylum,
+    class: g.class, order: g.order, family: g.family
+  });
+  (tax || []).forEach(t => { if (!specsState.taxaByName[t.scientific_name]) specsState.taxaByName[t.scientific_name] = { code: t.code, category: t.category }; });
+
+  // filter dropdowns
+  const [{ data: sites }, { data: forms }] = await Promise.all([
+    db.from('locations').select('id,site_code,site_name').order('site_code'),
+    db.from('formations').select('name').eq('is_active', true).order('display_order')
+  ]);
+  const siteSel = document.getElementById('specs-f-site');
+  siteSel.innerHTML = '<option value="">All sites</option>' + (sites||[]).map(s => `<option value="${s.id}">${s.site_code}${s.site_name ? ' — '+s.site_name : ''}</option>`).join('');
+  const fSel = document.getElementById('specs-f-formation');
+  fSel.innerHTML = '<option value="">All formations</option>' + (forms||[]).map(f => `<option value="${f.name}">${f.name}</option>`).join('');
+  const taxa = Object.keys(specsState.taxaByName).filter(n => n && n !== 'Indeterminate' && n !== 'Other').sort();
+  const tSel = document.getElementById('specs-f-taxon');
+  tSel.innerHTML = '<option value="">All taxa</option>' + taxa.map(n => `<option value="${n}">${n}</option>`).join('');
+
+  specsLoad();
+}
+
+const SPEC_SELECT = 'id,"catalogNumber",scientific_name,genus,type_status,verbatim_element,"eventDate",collection_code,sync_status,location_id,formation,locations(site_code,site_name)';
+
+function specsBuildQuery(forCount) {
+  let q = db.from('occurrences').select(SPEC_SELECT);
+  const site = document.getElementById('specs-f-site').value;
+  const form = document.getElementById('specs-f-formation').value;
+  const taxon = document.getElementById('specs-f-taxon').value;
+  const coll = document.getElementById('specs-f-collection').value;
+  const search = (document.getElementById('specs-search').value || '').replace(/[,()*%"]/g, '').trim();
+  if (site) q = q.eq('location_id', site);
+  if (form) q = q.eq('formation', form);
+  if (taxon) q = q.eq('scientific_name', taxon);
+  if (coll) q = q.eq('collection_code', coll);
+  if (document.getElementById('specs-f-needscat').checked) q = q.or('genus.is.null,collection_code.eq.FIELD');
+  if (search) q = q.or(`"catalogNumber".ilike.*${search}*,scientific_name.ilike.*${search}*,verbatim_element.ilike.*${search}*,genus.ilike.*${search}*`);
+  return q.order('created_at', { ascending: false });
+}
+
+async function specsLoad() {
+  specsState.offset = 0; specsState.allLoaded = false;
+  const container = document.getElementById('specs-list');
+  container.innerHTML = '<div class="spec-empty">Loading…</div>';
+  const { data, error } = await specsBuildQuery().range(0, SPEC_PAGE - 1);
+  if (error) { container.innerHTML = `<div class="spec-empty" style="color:var(--danger)">${error.message}</div>`; return; }
+  specsState.offset = (data || []).length;
+  specsState.allLoaded = (data || []).length < SPEC_PAGE;
+  renderSpecTable(container, data || [], false);
+}
+
+async function specsLoadMore() {
+  const container = document.getElementById('specs-list');
+  const { data } = await specsBuildQuery().range(specsState.offset, specsState.offset + SPEC_PAGE - 1);
+  specsState.offset += (data || []).length;
+  specsState.allLoaded = (data || []).length < SPEC_PAGE;
+  renderSpecTable(container, data || [], true);
+}
+
+function specsDebouncedSearch() {
+  clearTimeout(specsState.searchTimer);
+  specsState.searchTimer = setTimeout(() => specsLoad(), 300);
+}
+
+function renderSpecTable(container, rows, append) {
+  if (!append && !rows.length) { container.innerHTML = '<div class="spec-empty">No specimens match.</div>'; return; }
+  const body = rows.map(o => {
+    const { code, category } = specsSpeciesInfo(o.scientific_name);
+    const stage = o.collection_code || 'FIELD';
+    return `<tr onclick="specsOpen('${o.id}')">
+      <td><span class="flagtip-code cat-${category}">${code}</span></td>
+      <td><b>${o.catalogNumber || '—'}</b></td>
+      <td>${o.scientific_name || '<i style="color:var(--text-dim)">unidentified</i>'}</td>
+      <td>${o.verbatim_element || '—'}</td>
+      <td>${o.locations ? o.locations.site_code : '—'}</td>
+      <td>${o.eventDate || '—'}</td>
+      <td><span class="spec-stage ${stage}">${stage.toLowerCase()}</span></td>
+    </tr>`;
+  }).join('');
+  if (append) {
+    document.getElementById('spec-loadmore')?.remove();
+    container.querySelector('tbody')?.insertAdjacentHTML('beforeend', body);
+  } else {
+    container.innerHTML = `<table class="spec-table"><thead><tr>
+      <th>Code</th><th>Catalog #</th><th>Taxon</th><th>Element</th><th>Site</th><th>Date</th><th>Stage</th>
+    </tr></thead><tbody>${body}</tbody></table>`;
+  }
+  if (!specsState.allLoaded) {
+    const btn = document.createElement('button');
+    btn.id = 'spec-loadmore'; btn.className = 'btn btn-ghost spec-loadmore';
+    btn.textContent = 'Load more…'; btn.onclick = specsLoadMore;
+    container.appendChild(btn);
+  }
+}
+
+// Suggest the next WDC-<year>-### catalog number (max existing for this year + 1).
+async function specsNextCatalog() {
+  const year = new Date().getFullYear();
+  const prefix = `WDC-${year}-`;
+  let max = 0;
+  const { data } = await db.from('occurrences').select('"catalogNumber"').ilike('"catalogNumber"', `${prefix}%`);
+  (data || []).forEach(r => {
+    const cn = String(r.catalogNumber || '');
+    const m = cn.match(/-(\d+)$/);
+    if (m && cn.startsWith(prefix)) max = Math.max(max, parseInt(m[1], 10));
+  });
+  return prefix + String(max + 1).padStart(3, '0');
+}
+
+// ── Create a specimen manually (e.g. acquired: purchased / donated / traded) ──
+// Auto-generates the next catalog number but lets you override it; the number must
+// be unique (the DB enforces this), so a collision re-prompts.
+async function specsNew() {
+  let cn = await specsNextCatalog();     // editable default
+  while (true) {
+    const num = prompt('New specimen catalog number\n(auto-filled — edit to override):', cn);
+    if (num === null) return;            // cancelled
+    cn = num.trim();
+    if (!cn) { showToast('Enter a catalog number', true); continue; }
+    const rec = {
+      "catalogNumber": cn,
+      institution_code: 'WDC',
+      basis_of_record: 'FossilSpecimen',
+      collection_code: 'CATALOG',        // acquired items are cataloged directly, not field-staged
+      created_by: currentUser?.id || null,
+      sync_status: 'synced'
+    };
+    const { data, error } = await db.from('occurrences').insert(rec).select('id').single();
+    if (!error) {
+      showToast('Specimen created — add its details below');
+      specsOpen(data.id);                // no dig site; use the Acquisition & Provenance section
+      return;
+    }
+    if (/duplicate|unique/i.test(error.message)) { showToast(`${cn} already exists — choose another.`, true); continue; }
+    showToast(error.message, true); return;
+  }
+}
+
+// ── Detail view ───────────────────────────────────────────────
+async function specsOpen(id) {
+  specsState.currentId = id;
+  const { data: occ, error } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', id).single();
+  if (error || !occ) { showToast('Could not load specimen', true); return; }
+  document.getElementById('specs-browse-wrap').style.display = 'none';
+  const el = document.getElementById('specs-detail');
+  el.style.display = 'block';
+  renderSpecDetail(occ);
+  specsLoadMediaAndCustody(id);
+}
+
+function specsBack() {
+  document.getElementById('specs-detail').style.display = 'none';
+  document.getElementById('specs-browse-wrap').style.display = 'block';
+  specsLoad(); // refresh list to reflect edits
+}
+
+function specFieldHtml(col, label, type, options) {
+  const id = `sd2-${col}`;
+  if (type === 'select') {
+    const opts = options.map(o => `<option value="${o}">${o || '—'}</option>`).join('');
+    return `<div class="spec-fg"><label>${label}</label><select id="${id}">${opts}</select></div>`;
+  }
+  if (type === 'textarea') return `<div class="spec-fg full"><label>${label}</label><textarea id="${id}"></textarea></div>`;
+  const t = type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text');
+  // Changing the scientific name re-derives the taxonomy hierarchy.
+  const extra = col === 'scientific_name' ? ' onchange="specsAutofillTaxonomy(true)"' : '';
+  return `<div class="spec-fg"><label>${label}</label><input id="${id}" type="${t}"${extra}></div>`;
+}
+
+function setFieldVal(col, v) { const e = document.getElementById(`sd2-${col}`); if (e) e.value = (v === null || v === undefined) ? '' : v; }
+
+// Derive genus, species, and the Linnaean hierarchy from the scientific name,
+// using the genera reference. `cascade` overwrites derived fields (used when the
+// scientific name changes); otherwise only fills blanks.
+function specsAutofillTaxonomy(cascade) {
+  const sci = (document.getElementById('sd2-scientific_name').value || '').trim();
+  if (!sci) return;
+  const parts = sci.split(/\s+/);
+  const genus = parts[0] || '', epithet = parts[1] || '';
+  const g = specsState.generaByName[genus];
+  const derived = {
+    genus, specific_epithet: epithet,
+    kingdom: (g && g.kingdom) || 'Animalia',
+    phylum: g && g.phylum, class: g && g.class, order: g && g.order, family: g && g.family
+  };
+  Object.entries(derived).forEach(([col, val]) => {
+    const el = document.getElementById(`sd2-${col}`); if (!el) return;
+    if (cascade || !el.value) el.value = (val === null || val === undefined) ? '' : val;
+  });
+  // Period from epoch (e.g. "Late Jurassic" → "Jurassic")
+  const ep = document.getElementById('sd2-earliest_epoch_or_lowest_series');
+  const per = document.getElementById('sd2-earliest_period_or_lowest_system');
+  if (ep && per && ep.value && (cascade || !per.value)) {
+    const w = ep.value.trim().split(/\s+/); per.value = w[w.length - 1];
+  }
+  showToast(g ? `Taxonomy filled from ${genus}` : `Genus “${genus}” not in reference — filled name only`);
+}
+
+function renderSpecDetail(occ) {
+  const { code, category } = specsSpeciesInfo(occ.scientific_name);
+  const sections = SPEC_SECTIONS.map(sec => {
+    if (sec.arrays) {
+      const fields = sec.arrays.map(([col, label]) => `<div class="spec-fg full"><label>${label}</label><input id="sd2-${col}"></div>`).join('');
+      return `<details class="spec-section"><summary>${sec.title}</summary><div class="spec-fields">${fields}</div></details>`;
+    }
+    let fields = sec.fields.map(f => specFieldHtml(f[0], f[1], f[2], f[3])).join('');
+    if (sec.title.startsWith('Identification')) {
+      fields = `<div class="spec-fg full"><button class="btn btn-ghost btn-sm" type="button" onclick="specsAutofillTaxonomy(true)">↻ Auto-fill hierarchy from scientific name</button></div>` + fields;
+    }
+    return `<details class="spec-section"${sec.open ? ' open' : ''}><summary>${sec.title}</summary><div class="spec-fields">${fields}</div></details>`;
+  }).join('');
+
+  document.getElementById('specs-detail').innerHTML = `
+    <div class="spec-detail-head">
+      <button class="btn btn-ghost btn-sm" onclick="specsBack()">← Back</button>
+      <span class="flagtip-code cat-${category}" style="font-size:.8rem">${code}</span>
+      <div style="flex:1">
+        <div class="spec-detail-title">${occ.catalogNumber || 'Specimen'}</div>
+        <div class="spec-detail-sub">${occ.scientific_name || 'unidentified'} · ${occ.locations ? occ.locations.site_code : '—'}</div>
+      </div>
+      <button class="btn btn-primary" onclick="specsSave()">Save changes</button>
+    </div>
+    <div class="spec-detail-body">
+      <div class="spec-cols">
+        <div class="spec-main">${sections}</div>
+        <div class="spec-side">
+          <h4>Photos</h4>
+          <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
+          <h4>Storage location</h4>
+          <div id="spec-storage-current" class="spec-storage-current">—</div>
+          <div class="spec-cust-add" style="margin-bottom:18px">
+            <div style="display:flex;gap:6px">
+              <input id="store-cabinet" placeholder="Cabinet" style="flex:1">
+              <input id="store-drawer"  placeholder="Drawer"  style="flex:1">
+              <input id="store-shelf"   placeholder="Shelf"   style="flex:1">
+            </div>
+            <input id="store-notes" placeholder="Storage notes / materials (optional)">
+            <button class="btn btn-gold btn-sm" onclick="specsSetStorage()">Record storage location</button>
+          </div>
+          <h4>Chain of custody</h4>
+          <div id="spec-custody"><div class="spec-custody-empty">Loading…</div></div>
+          <div class="spec-cust-add">
+            <select id="cust-type">${CUSTODY_TYPES.map(t=>`<option value="${t}">${t.replace(/_/g,' ')}</option>`).join('')}</select>
+            <input id="cust-handler" placeholder="Handler / institution">
+            <input id="cust-location" placeholder="Location">
+            <input id="cust-condition" placeholder="Condition">
+            <input id="cust-notes" placeholder="Notes">
+            <button class="btn btn-gold btn-sm" onclick="specsAddCustody()">+ Add custody event</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  // populate field values
+  SPEC_SECTIONS.forEach(sec => {
+    (sec.fields || []).forEach(([col]) => {
+      const elx = document.getElementById(`sd2-${col}`);
+      if (!elx) return;
+      let v = occ[col];
+      if (col === 'eventDate' || col === 'date_collected' || col === 'collection_date' || col === 'date_mapped' || col === 'physical_map_date' || col === 'acquisition_date') v = v ? String(v).slice(0,10) : '';
+      elx.value = (v === null || v === undefined) ? '' : v;
+    });
+    (sec.arrays || []).forEach(([col]) => {
+      const elx = document.getElementById(`sd2-${col}`);
+      if (elx) elx.value = Array.isArray(occ[col]) ? occ[col].join(', ') : (occ[col] || '');
+    });
+  });
+}
+
+async function specsSave() {
+  const payload = {};
+  SPEC_SECTIONS.forEach(sec => {
+    (sec.fields || []).forEach(([col, , type]) => {
+      const elx = document.getElementById(`sd2-${col}`); if (!elx) return;
+      let v = elx.value;
+      if (type === 'number') { v = v === '' ? null : parseFloat(v); }
+      else { v = (typeof v === 'string' ? v.trim() : v); if (v === '') v = null; }
+      if (v === null && NOT_NULL_COLS.includes(col)) return; // don't null a required column
+      payload[col] = v;
+    });
+    (sec.arrays || []).forEach(([col]) => {
+      const elx = document.getElementById(`sd2-${col}`); if (!elx) return;
+      payload[col] = elx.value.split(',').map(s => s.trim()).filter(Boolean);
+    });
+  });
+  payload.updated_at = new Date().toISOString();
+  const { error } = await db.from('occurrences').update(payload).eq('id', specsState.currentId);
+  if (error) { showToast(error.message, true); return; }
+  showToast('Specimen saved');
+  // refresh header/tiles
+  const { data: occ } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', specsState.currentId).single();
+  if (occ) renderSpecDetail(occ), specsLoadMediaAndCustody(specsState.currentId);
+}
+
+async function specsLoadMediaAndCustody(id) {
+  // Media
+  const mediaEl = document.getElementById('spec-media');
+  const { data: media } = await db.from('media').select('*').eq('occurrence_id', id).order('sequence_number');
+  if (!media || !media.length) { mediaEl.innerHTML = '<div class="spec-media-empty">No photos.</div>'; }
+  else {
+    const paths = media.map(m => m.storage_path);
+    const { data: signed } = await db.storage.from('media').createSignedUrls(paths, 3600);
+    const urlByPath = {}; (signed || []).forEach(s => { if (s.signedUrl) urlByPath[s.path] = s.signedUrl; });
+    mediaEl.innerHTML = `<div class="spec-media-grid">${media.map(m => {
+      const u = urlByPath[m.storage_path]; return u ? `<img src="${u}" alt="${m.filename}" onclick="specLightbox('${u}')">` : '';
+    }).join('')}</div>`;
+  }
+  // Custody
+  const custEl = document.getElementById('spec-custody');
+  const { data: events } = await db.from('custody_events').select('*').eq('occurrence_id', id).order('created_at', { ascending: true });
+  // Current storage = most recent in_storage event
+  const storeEl = document.getElementById('spec-storage-current');
+  if (storeEl) {
+    const inStore = (events || []).filter(e => e.event_type === 'in_storage');
+    const latest = inStore[inStore.length - 1];
+    storeEl.innerHTML = latest
+      ? `<b>${latest.location || '—'}</b><span class="spec-cust-meta"> · since ${new Date(latest.created_at).toLocaleDateString()}</span>`
+      : '<span class="spec-media-empty">Not in storage yet.</span>';
+  }
+  if (!events || !events.length) { custEl.innerHTML = '<div class="spec-custody-empty">No custody events yet.</div>'; }
+  else {
+    custEl.innerHTML = `<div class="spec-custody">${events.map(e => `
+      <div class="spec-cust-ev">
+        <div class="spec-cust-type">${(e.event_type||'').replace(/_/g,' ')}</div>
+        <div class="spec-cust-meta">${new Date(e.created_at).toLocaleDateString()}${e.handler ? ' · '+e.handler : ''}${e.location ? ' · '+e.location : ''}${e.condition ? ' · '+e.condition : ''}</div>
+        ${e.notes ? `<div class="spec-cust-meta">${e.notes}</div>` : ''}
+      </div>`).join('')}</div>`;
+  }
+}
+
+async function specsAddCustody() {
+  const rec = {
+    occurrence_id: specsState.currentId,
+    event_type: document.getElementById('cust-type').value,
+    handler: document.getElementById('cust-handler').value.trim() || null,
+    location: document.getElementById('cust-location').value.trim() || null,
+    condition: document.getElementById('cust-condition').value.trim() || null,
+    notes: document.getElementById('cust-notes').value.trim() || null,
+    created_by: currentUser?.id || null
+  };
+  const { error } = await db.from('custody_events').insert(rec);
+  if (error) { showToast(error.message, true); return; }
+  showToast('Custody event added');
+  ['cust-handler','cust-location','cust-condition','cust-notes'].forEach(id => document.getElementById(id).value = '');
+  specsLoadMediaAndCustody(specsState.currentId);
+}
+
+// Record a storage location as an immutable "in_storage" custody event.
+async function specsSetStorage() {
+  const cab = document.getElementById('store-cabinet').value.trim();
+  const drw = document.getElementById('store-drawer').value.trim();
+  const shf = document.getElementById('store-shelf').value.trim();
+  if (!cab && !drw && !shf) { showToast('Enter at least a cabinet, drawer, or shelf', true); return; }
+  const parts = [];
+  if (cab) parts.push('Cabinet ' + cab);
+  if (drw) parts.push('Drawer ' + drw);
+  if (shf) parts.push('Shelf ' + shf);
+  const rec = {
+    occurrence_id: specsState.currentId,
+    event_type: 'in_storage',
+    location: parts.join(' · '),
+    notes: document.getElementById('store-notes').value.trim() || null,
+    created_by: currentUser?.id || null
+  };
+  const { error } = await db.from('custody_events').insert(rec);
+  if (error) { showToast(error.message, true); return; }
+  showToast('Storage location recorded');
+  ['store-cabinet','store-drawer','store-shelf','store-notes'].forEach(id => document.getElementById(id).value = '');
+  specsLoadMediaAndCustody(specsState.currentId);
+}
+
+function specLightbox(src) {
+  const lb = document.getElementById('spec-lightbox');
+  if (src) { document.getElementById('spec-lightbox-img').src = src; lb.classList.add('open'); }
+  else { lb.classList.remove('open'); document.getElementById('spec-lightbox-img').src = ''; }
+}
+
+// ── Darwin Core CSV export of the filtered set ────────────────
+async function specsExportCsv() {
+  showToast('Preparing export…');
+  const cols = [
+    ['catalogNumber','catalogNumber'],['scientific_name','scientificName'],['genus','genus'],['specific_epithet','specificEpithet'],
+    ['type_status','typeStatus'],['recordedBy','recordedBy'],['eventDate','eventDate'],['verbatim_element','element'],
+    ['formation','formation'],['member','member'],['bed','bed'],['earliest_epoch_or_lowest_series','earliestEpochOrLowestSeries'],
+    ['decimal_latitude','decimalLatitude'],['decimal_longitude','decimalLongitude'],['verbatim_locality','verbatimLocality'],
+    ['institution_code','institutionCode'],['collection_code','collectionCode'],['basis_of_record','basisOfRecord']
+  ];
+  const sel = 'id,' + cols.map(c => /[A-Z]/.test(c[0]) ? `"${c[0]}"` : c[0]).join(',') + ',locations(site_code)';
+  let q = db.from('occurrences').select(sel);
+  const site = document.getElementById('specs-f-site').value, form = document.getElementById('specs-f-formation').value,
+        taxon = document.getElementById('specs-f-taxon').value, coll = document.getElementById('specs-f-collection').value;
+  if (site) q = q.eq('location_id', site); if (form) q = q.eq('formation', form);
+  if (taxon) q = q.eq('scientific_name', taxon); if (coll) q = q.eq('collection_code', coll);
+  if (document.getElementById('specs-f-needscat').checked) q = q.or('genus.is.null,collection_code.eq.FIELD');
+  const { data, error } = await q.order('"catalogNumber"').limit(5000);
+  if (error) { showToast(error.message, true); return; }
+  const esc = v => { v = (v === null || v === undefined) ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; };
+  const header = ['siteCode', ...cols.map(c => c[1])];
+  const lines = [header.join(',')].concat((data||[]).map(r => [r.locations?.site_code || '', ...cols.map(c => esc(r[c[0]]))].join(',')));
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `wdc-occurrences-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`Exported ${(data||[]).length} records`);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SITES PAGE  (map · flags · filters · details / create-edit)
+// ══════════════════════════════════════════════════════════════
+const FORMATION_FALLBACK = ['Morrison','Lance','Hell Creek','Cloverly','Frontier','Mowry','Other'];
+const MAX_FLAGS = 4; // tiles shown before "+N" on a marker
+
+const sitesState = {
+  inited: false, map: null, minimap: null, markerLayer: null,
+  baseLayers: {}, geologyLayer: null, currentBase: 'satellite',
+  formations: [],          // [{id,name}]
+  taxaByName: {},          // scientific_name -> {code, category}
+  generaByName: {},        // genus name -> {symbol, category}
+  sites: [],               // locations rows for the formation
+  countsBySite: {},        // siteId -> { species: {count, catalogs:[]} }
+  selectedId: null,
+  picking: false
+};
+
+// Derive a USDA-style 2+2 code from a scientific name (fallback when not in taxa).
+function code22(name) {
+  const parts = (name || '').trim().split(/\s+/);
+  const g = parts[0] || '', s = parts[1] || '';
+  return ((g.slice(0, 2) + s.slice(0, 2)).toUpperCase()) || '??';
+}
+// Resolve a species to its tile code + diet category (taxa → genus → derived).
+function speciesInfo(name) {
+  const t = sitesState.taxaByName[name];
+  const genus = (name || '').split(' ')[0];
+  const g = sitesState.generaByName[genus];
+  return {
+    code: (t && t.code) || code22(name || ''),
+    category: (t && t.category) || (g && g.category) || 'uncertain'
+  };
+}
+// A periodic-table style tile: diet-colored border, code centered, count upper-right.
+function dinoTile(name, count) {
+  const { code, category } = speciesInfo(name);
+  return `<div class="dino-tile cat-${category}" title="${name} · ${count}">
+    <span class="dino-count">${count}</span>
+    <span class="dino-sym">${code}</span>
+  </div>`;
+}
+
+async function sitesInit() {
+  if (sitesState.inited) { setTimeout(() => sitesState.map && sitesState.map.invalidateSize(), 60); return; }
+  sitesState.inited = true;
+
+  // Base layers (free, no key). Topo = OpenTopoMap; geology overlay = Macrostrat.
+  const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 19, attribution: 'Imagery © Esri' });
+  const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    { maxZoom: 17, attribution: '© OpenTopoMap (CC-BY-SA)' });
+  const street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19, attribution: '© OpenStreetMap' });
+  sitesState.baseLayers = { satellite: esri, topo, street };
+  sitesState.geologyLayer = L.tileLayer('https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png',
+    { maxZoom: 15, opacity: 0.55, attribution: 'Geology © Macrostrat' });
+
+  const map = L.map('sites-map', { center: [43.64, -108.2], zoom: 8, layers: [esri], zoomControl: true });
+  sitesState.map = map;
+  sitesState.markerLayer = L.layerGroup().addTo(map);
+
+  // MiniMap (guarded — optional plugin)
+  try {
+    if (L.Control && L.Control.MiniMap) {
+      const miniTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13 });
+      sitesState.minimap = new L.Control.MiniMap(miniTiles, { toggleDisplay: true, position: 'topright', width: 150, height: 150 }).addTo(map);
+    }
+  } catch (e) { /* minimap optional */ }
+
+  setTimeout(() => map.invalidateSize(), 60);
+  sitesEnablePickOnce(); // clicking the map fills lat/lng whenever a detail form is open
+
+  await sitesLoadFormations();
+  await sitesReload();
+}
+
+async function sitesLoadFormations() {
+  let names = [];
+  const { data } = await db.from('formations').select('id,name,display_order').eq('is_active', true).order('display_order');
+  if (data && data.length) { sitesState.formations = data; names = data.map(f => f.name); }
+  else { sitesState.formations = FORMATION_FALLBACK.map(n => ({ id:null, name:n })); names = FORMATION_FALLBACK; }
+
+  const sel = document.getElementById('sites-formation');
+  sel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+  const saved = localStorage.getItem('stage_wdc_admin_sites_formation');
+  sel.value = (saved && names.includes(saved)) ? saved : names[0];
+}
+
+// Genera map (name -> {symbol, category}) for tile fallback; loaded once.
+async function sitesLoadGenera() {
+  if (Object.keys(sitesState.generaByName).length) return;
+  const { data } = await db.from('genera').select('name,symbol,category');
+  (data || []).forEach(g => { sitesState.generaByName[g.name] = { symbol: g.symbol, category: g.category }; });
+}
+
+async function sitesLoadTaxa(formationName) {
+  sitesState.taxaByName = {};
+  await sitesLoadGenera();
+  const f = sitesState.formations.find(x => x.name === formationName);
+  const epochs = new Set();
+  const taxonSel = document.getElementById('sites-filter-taxon');
+  const epochSel = document.getElementById('sites-filter-epoch');
+  let taxa = [];
+  if (f && f.id) {
+    const { data } = await db.from('taxa').select('scientific_name,code,category,epoch,is_active').eq('formation_id', f.id).eq('is_active', true).order('display_order');
+    taxa = data || [];
+  }
+  taxa.forEach(t => {
+    sitesState.taxaByName[t.scientific_name] = { code: t.code, category: t.category };
+    if (t.epoch) epochs.add(t.epoch);
+  });
+  const realTaxa = taxa.filter(t => t.scientific_name !== 'Indeterminate' && t.scientific_name !== 'Other');
+  taxonSel.innerHTML = '<option value="">All species</option>' +
+    realTaxa.map(t => `<option value="${t.scientific_name}">${t.scientific_name}</option>`).join('');
+  epochSel.innerHTML = '<option value="">All epochs</option>' +
+    [...epochs].map(e => `<option value="${e}">${e}</option>`).join('');
+}
+
+function sitesCurrentFormation() { return document.getElementById('sites-formation').value; }
+
+async function sitesOnFormationChange() {
+  localStorage.setItem('stage_wdc_admin_sites_formation', sitesCurrentFormation());
+  await sitesReload();
+}
+
+async function sitesReload() {
+  const formation = sitesCurrentFormation();
+  await sitesLoadTaxa(formation);
+
+  const includeArchived = document.getElementById('sites-filter-archived').checked;
+  let q = db.from('locations').select('*').eq('formation', formation).order('site_code');
+  if (!includeArchived) q = q.eq('is_archived', false);
+  const { data: sites, error } = await q;
+  if (error) { showToast(error.message, true); return; }
+  sitesState.sites = sites || [];
+
+  // Specimen counts per site per species
+  sitesState.countsBySite = {};
+  const ids = sitesState.sites.map(s => s.id);
+  if (ids.length) {
+    const { data: occ } = await db.from('occurrences')
+      .select('location_id, scientific_name, "catalogNumber"').in('location_id', ids);
+    (occ || []).forEach(o => {
+      const sp = o.scientific_name || 'Indeterminate';
+      const b = (sitesState.countsBySite[o.location_id] ||= {});
+      const c = (b[sp] ||= { count: 0, catalogs: [] });
+      c.count++; if (o.catalogNumber) c.catalogs.push(o.catalogNumber);
+    });
+  }
+
+  sitesApplyFilters();
+}
+
+function sitesFilteredSites() {
+  const taxon = document.getElementById('sites-filter-taxon').value;
+  const epoch = document.getElementById('sites-filter-epoch').value;
+  const hasSpec = document.getElementById('sites-filter-hasspec').checked;
+  return sitesState.sites.filter(s => {
+    const counts = sitesState.countsBySite[s.id] || {};
+    const speciesHere = Object.keys(counts);
+    if (hasSpec && speciesHere.length === 0) return false;
+    if (taxon && !speciesHere.includes(taxon)) return false;
+    if (epoch && (s.epoch || '') !== epoch) return false;
+    return true;
+  });
+}
+
+function sitesApplyFilters() {
+  const list = sitesFilteredSites();
+  renderSitesList(list);
+  renderSiteMarkers(list);
+}
+
+function renderSitesList(list) {
+  const head = document.getElementById('sites-list-head');
+  head.textContent = `Sites — ${sitesCurrentFormation()} (${list.length})`;
+  const el = document.getElementById('sites-list');
+  if (!list.length) { el.innerHTML = '<div class="ref-empty">No sites match.</div>'; return; }
+  el.innerHTML = list.map(s => {
+    const counts = sitesState.countsBySite[s.id] || {};
+    const specCount = Object.values(counts).reduce((a, c) => a + c.count, 0);
+    const spCount = Object.keys(counts).length;
+    const hasGps = s.decimal_latitude != null && s.decimal_longitude != null;
+    return `<div class="site-item${s.id === sitesState.selectedId ? ' selected' : ''}${s.is_archived ? ' archived' : ''}" onclick="sitesSelect('${s.id}')">
+      <div class="site-item-code">${s.site_code || '—'}</div>
+      <div class="site-item-name">${s.site_name || ''}</div>
+      <div class="site-item-meta">
+        <span>${specCount} specimen${specCount!==1?'s':''}</span>
+        <span>${spCount} species</span>
+        ${hasGps ? '' : '<span title="No GPS">⚠ no GPS</span>'}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function buildFlagIcon(site) {
+  const counts = sitesState.countsBySite[site.id] || {};
+  const species = Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
+  let flags = '';
+  if (species.length === 0) {
+    flags = `<div class="dino-tile cat-uncertain" title="No specimens"><span class="dino-sym">··</span></div>`;
+  } else {
+    const shown = species.slice(0, MAX_FLAGS);
+    flags = shown.map(([name, c]) => dinoTile(name, c.count)).join('');
+    if (species.length > MAX_FLAGS) flags += `<span class="site-flag-more">+${species.length - MAX_FLAGS}</span>`;
+  }
+  const html = `<div class="site-flags">${flags}</div><div class="site-pin-dot"></div>`;
+  const shownN = species.length === 0 ? 1 : Math.min(species.length, MAX_FLAGS) + (species.length > MAX_FLAGS ? 1 : 0);
+  const w = Math.max(38, shownN * 40), h = 52;
+  return L.divIcon({ className: 'site-flag-icon', html, iconSize: [w, h], iconAnchor: [w / 2, h] });
+}
+
+function buildFlagTooltip(site) {
+  const counts = sitesState.countsBySite[site.id] || {};
+  const species = Object.entries(counts).sort((a, b) => b[1].count - a[1].count);
+  const rows = species.length
+    ? species.map(([name, c]) => {
+        const { code, category } = speciesInfo(name);
+        return `<div class="flagtip-row"><span class="flagtip-code cat-${category}">${code}</span><span>${name}</span><span class="flagtip-count">· ${c.count}</span></div>`;
+      }).join('')
+    : '<div class="flagtip-count">No specimens logged yet</div>';
+  return `<div class="flagtip"><div class="flagtip-title">${site.site_code}${site.site_name ? ' — '+site.site_name : ''}</div>${rows}</div>`;
+}
+
+function renderSiteMarkers(list) {
+  const map = sitesState.map, layer = sitesState.markerLayer;
+  if (!map) return;
+  layer.clearLayers();
+  const pts = [];
+  list.forEach(s => {
+    if (s.decimal_latitude == null || s.decimal_longitude == null) return;
+    const latlng = [Number(s.decimal_latitude), Number(s.decimal_longitude)];
+    pts.push(latlng);
+    const m = L.marker(latlng, { icon: buildFlagIcon(s) });
+    m.bindTooltip(buildFlagTooltip(s), { direction: 'top', offset: [0, -18], sticky: false, opacity: 0.97 });
+    m.on('click', () => sitesSelect(s.id));
+    layer.addLayer(m);
+  });
+  // Fit so sites fill ~75% of the map (12.5% padding each side)
+  if (pts.length) {
+    const b = L.latLngBounds(pts);
+    const size = map.getSize();
+    const padX = Math.max(30, size.x * 0.125), padY = Math.max(30, size.y * 0.125);
+    if (pts.length === 1) map.setView(pts[0], 14);
+    else map.fitBounds(b, { paddingTopLeft: [padX, padY], paddingBottomRight: [padX, padY] });
+  }
+}
+
+function sitesSetBase(kind) {
+  const map = sitesState.map; if (!map) return;
+  Object.values(sitesState.baseLayers).forEach(l => map.hasLayer(l) && map.removeLayer(l));
+  const layer = sitesState.baseLayers[kind] || sitesState.baseLayers.satellite;
+  layer.addTo(map); layer.bringToBack();
+  sitesState.currentBase = kind;
+}
+
+function sitesToggleGeology(on) {
+  const map = sitesState.map; if (!map) return;
+  if (on) sitesState.geologyLayer.addTo(map);
+  else map.removeLayer(sitesState.geologyLayer);
+}
+
+function sitesSelect(id) {
+  sitesState.selectedId = id;
+  const site = sitesState.sites.find(s => s.id === id);
+  renderSitesList(sitesFilteredSites());
+  renderSiteDetail(site);
+  if (site && site.decimal_latitude != null && site.decimal_longitude != null && sitesState.map) {
+    sitesState.map.panTo([Number(site.decimal_latitude), Number(site.decimal_longitude)]);
+  }
+}
+
+function sitesNew() {
+  sitesState.selectedId = null;
+  renderSitesList(sitesFilteredSites());
+  renderSiteDetail(null);
+}
+
+function sitesFormationOptions(selected) {
+  return sitesState.formations.map(f =>
+    `<option value="${f.name}" ${f.name === selected ? 'selected' : ''}>${f.name}</option>`).join('');
+}
+
+function renderSiteDetail(site) {
+  const isNew = !site;
+  const s = site || { formation: sitesCurrentFormation() };
+  const el = document.getElementById('sites-detail');
+
+  let speciesSummary = '';
+  if (!isNew) {
+    const counts = sitesState.countsBySite[s.id] || {};
+    const chips = Object.entries(counts).sort((a,b)=>b[1].count-a[1].count).map(([name, c]) => {
+      const { code, category } = speciesInfo(name);
+      return `<span class="site-species-chip"><span class="flagtip-code cat-${category}">${code}</span>${name} · ${c.count}</span>`;
+    }).join('');
+    speciesSummary = `<div class="site-species-summary">${chips || '<span class="sites-detail-hint">No specimens logged yet.</span>'}</div>`;
+  }
+
+  el.innerHTML = `
+    <div class="sites-detail-title">${isNew ? 'New Site' : (s.site_code || 'Site')}</div>
+    <div class="sites-detail-hint">${isNew ? 'Fill in details and click the map to set GPS.' : (s.site_name || '')}</div>
+    ${speciesSummary}
+    <div class="form-group"><label class="form-label">Site Code *</label><input class="form-input" id="sd-code" value="${(s.site_code||'').replace(/"/g,'&quot;')}"></div>
+    <div class="form-group"><label class="form-label">Site Name</label><input class="form-input" id="sd-name" value="${(s.site_name||'').replace(/"/g,'&quot;')}"></div>
+    <div class="form-group"><label class="form-label">Verbatim Locality</label><input class="form-input" id="sd-locality" value="${(s.verbatim_locality||'').replace(/"/g,'&quot;')}"></div>
+    <div class="form-group"><label class="form-label">Formation</label><select class="form-select" id="sd-formation">${sitesFormationOptions(s.formation)}</select></div>
+    <div class="form-group"><label class="form-label">Epoch</label><input class="form-input" id="sd-epoch" value="${(s.epoch||'').replace(/"/g,'&quot;')}"></div>
+    <div style="display:flex;gap:8px">
+      <div class="form-group" style="flex:1"><label class="form-label">Latitude</label><input class="form-input" id="sd-lat" value="${s.decimal_latitude ?? ''}"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">Longitude</label><input class="form-input" id="sd-lng" value="${s.decimal_longitude ?? ''}"></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <div class="form-group" style="flex:1"><label class="form-label">Marker 1</label><input class="form-input" id="sd-m1" value="${(s.marker_1_label||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group" style="flex:1"><label class="form-label">Marker 2</label><input class="form-input" id="sd-m2" value="${(s.marker_2_label||'').replace(/"/g,'&quot;')}"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Location Remarks</label><input class="form-input" id="sd-remarks" value="${(s.location_remarks||'').replace(/"/g,'&quot;')}"></div>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button class="btn btn-primary" style="flex:1" onclick="sitesSave()">${isNew ? 'Create Site' : 'Save'}</button>
+      ${!isNew && !s.is_archived ? `<button class="btn btn-ghost" onclick="sitesArchive('${s.id}')">Archive</button>` : ''}
+      ${!isNew && s.is_archived ? `<button class="btn btn-ghost" onclick="sitesUnarchive('${s.id}')">Unarchive</button>` : ''}
+    </div>`;
+
+  document.getElementById('sites-gps-note').classList.add('on'); // map-click sets GPS
+}
+
+function sitesSetPicking(on) {
+  sitesState.picking = on;
+  document.getElementById('sites-gps-note').classList.toggle('on', on);
+  const c = sitesState.map && sitesState.map.getContainer();
+  if (c) c.classList.toggle('picking', on);
+}
+
+// Enable map-click GPS whenever the detail form is open (new or edit)
+function sitesEnablePickOnce() {
+  if (!sitesState.map || sitesState.map._wdcPickBound) return;
+  sitesState.map._wdcPickBound = true;
+  sitesState.map.on('click', e => {
+    const latEl = document.getElementById('sd-lat'), lngEl = document.getElementById('sd-lng');
+    if (!latEl || !lngEl) return;
+    latEl.value = e.latlng.lat.toFixed(6);
+    lngEl.value = e.latlng.lng.toFixed(6);
+    showToast('GPS set from map');
+  });
+}
+
+async function sitesSave() {
+  const code = document.getElementById('sd-code').value.trim().toUpperCase();
+  if (!code) { showToast('Site code is required', true); return; }
+  const latV = parseFloat(document.getElementById('sd-lat').value);
+  const lngV = parseFloat(document.getElementById('sd-lng').value);
+  const payload = {
+    site_code: code,
+    site_name: document.getElementById('sd-name').value.trim() || null,
+    verbatim_locality: document.getElementById('sd-locality').value.trim() || null,
+    formation: document.getElementById('sd-formation').value || null,
+    epoch: document.getElementById('sd-epoch').value.trim() || null,
+    decimal_latitude: isNaN(latV) ? null : latV,
+    decimal_longitude: isNaN(lngV) ? null : lngV,
+    marker_1_label: document.getElementById('sd-m1').value.trim() || null,
+    marker_2_label: document.getElementById('sd-m2').value.trim() || null,
+    location_remarks: document.getElementById('sd-remarks').value.trim() || null
+  };
+  if (sitesState.selectedId) payload.id = sitesState.selectedId;
+  else { payload.created_by = currentUser?.id || null; }
+
+  const { data, error } = await db.from('locations').upsert(payload, { onConflict: 'id' }).select('id').single();
+  if (error) { showToast(error.message, true); return; }
+  showToast('Site saved');
+  sitesState.selectedId = data?.id || sitesState.selectedId;
+  const keepId = sitesState.selectedId;
+  await sitesReload();
+  sitesState.selectedId = keepId;
+  const site = sitesState.sites.find(s => s.id === keepId);
+  renderSitesList(sitesFilteredSites());
+  if (site) renderSiteDetail(site);
+}
+
+async function sitesArchive(id) {
+  const { error } = await db.from('locations').update({ is_archived: true }).eq('id', id);
+  if (error) { showToast(error.message, true); return; }
+  showToast('Site archived'); sitesState.selectedId = null;
+  await sitesReload(); renderSiteDetail(null);
+}
+async function sitesUnarchive(id) {
+  const { error } = await db.from('locations').update({ is_archived: false }).eq('id', id);
+  if (error) { showToast(error.message, true); return; }
+  showToast('Site restored'); await sitesReload();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  REFERENCE DATA MANAGER (formations · taxa · elements · vocabularies)
+// ══════════════════════════════════════════════════════════════
+const REF_CONFIG = {
+  formations: {
+    label: 'Formation', table: 'formations',
+    order: [{ column: 'display_order' }, { column: 'name' }],
+    columns: [
+      { key: 'name',          label: 'Name',  type: 'text', required: true },
+      { key: 'display_order', label: 'Order', type: 'int',  default: 100 }
+    ],
+    listCols: ['name', 'display_order']
+  },
+  genera: {
+    label: 'Genus', table: 'genera',
+    order: [{ column: 'display_order' }, { column: 'name' }],
+    columns: [
+      { key: 'symbol',        label: 'Symbol',     type: 'text', required: true, hint: 'periodic-table code, e.g. TYRA' },
+      { key: 'name',          label: 'Genus name', type: 'text', required: true },
+      { key: 'category',      label: 'Diet',       type: 'select', options: ['carnivore','herbivore','omnivore','uncertain'] },
+      { key: 'pbdb_taxon_no', label: 'PBDB #',     type: 'int' },
+      { key: 'gbif_key',      label: 'GBIF key',   type: 'int' },
+      { key: 'display_order', label: 'Order',      type: 'int', default: 100 }
+    ],
+    listCols: ['symbol', 'name', 'category', 'pbdb_taxon_no']
+  },
+  taxa: {
+    label: 'Taxon', table: 'taxa',
+    order: [{ column: 'formation_id' }, { column: 'display_order' }],
+    columns: [
+      { key: 'formation_id',    label: 'Formation',       type: 'formation', required: true },
+      { key: 'epoch',           label: 'Epoch',           type: 'text' },
+      { key: 'scientific_name', label: 'Scientific name', type: 'text', required: true },
+      { key: 'common_name',     label: 'Common name',     type: 'text' },
+      { key: 'code',            label: 'Code',            type: 'text', hint: '2+2 species code, e.g. TYRE — auto-suggested' },
+      { key: 'category',        label: 'Diet',            type: 'select', options: ['carnivore','herbivore','omnivore','uncertain'] },
+      { key: 'display_order',   label: 'Order',           type: 'int', default: 100 }
+    ],
+    listCols: ['code', 'scientific_name', 'formation_name', 'epoch', 'category']
+  },
+  elements: {
+    label: 'Element', table: 'elements',
+    order: [{ column: 'display_order' }, { column: 'name' }],
+    columns: [
+      { key: 'name',          label: 'Name',  type: 'text', required: true },
+      { key: 'display_order', label: 'Order', type: 'int', default: 100 }
+    ],
+    listCols: ['name', 'display_order']
+  },
+  vocabularies: {
+    label: 'Vocabulary term', table: 'vocabularies',
+    order: [{ column: 'kind' }, { column: 'display_order' }],
+    columns: [
+      { key: 'kind',          label: 'Kind',  type: 'select', required: true,
+        options: ['condition', 'chemicals', 'preparations'] },
+      { key: 'value',         label: 'Value', type: 'text', required: true },
+      { key: 'display_order', label: 'Order', type: 'int', default: 100 }
+    ],
+    listCols: ['kind', 'value', 'display_order']
+  }
+};
+
+const refState = { type: 'formations', rows: [], formations: [], loaded: false, editingId: null };
+
+function slugify(s) {
+  return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
+function refSelect(type) {
+  refState.type = type;
+  document.querySelectorAll('.ref-type').forEach(b =>
+    b.classList.toggle('active', b.dataset.ref === type));
+  refLoad();
+}
+
+async function refLoad() {
+  const cfg  = REF_CONFIG[refState.type];
+  const wrap = document.getElementById('ref-table-wrap');
+  wrap.innerHTML = '<div class="ref-empty">Loading…</div>';
+
+  // Formations are needed both for their own list and as taxa labels/dropdown.
+  if (!refState.formations.length || refState.type === 'formations') {
+    const { data: forms } = await db.from('formations').select('id,name,display_order').order('display_order');
+    refState.formations = forms || [];
+  }
+
+  let query = db.from(cfg.table).select('*');
+  cfg.order.forEach(o => { query = query.order(o.column, { ascending: true }); });
+  const { data, error } = await query;
+  if (error) { wrap.innerHTML = `<div class="ref-empty" style="color:var(--danger)">${error.message}</div>`; return; }
+
+  refState.rows = data || [];
+  refState.loaded = true;
+  renderRefTable();
+}
+
+function formationName(id) {
+  return refState.formations.find(f => f.id === id)?.name || '—';
+}
+
+function renderRefTable() {
+  const cfg  = REF_CONFIG[refState.type];
+  const wrap = document.getElementById('ref-table-wrap');
+  if (!refState.rows.length) { wrap.innerHTML = '<div class="ref-empty">No entries yet. Click “+ Add”.</div>'; return; }
+
+  const headers = cfg.listCols.map(c => {
+    const map = { icon: '', formation_name: 'Formation', scientific_name: 'Scientific name',
+                  common_name: 'Common', display_order: 'Order' };
+    return `<th>${map[c] ?? (REF_CONFIG[refState.type].columns.find(x=>x.key===c)?.label || c)}</th>`;
+  }).join('');
+
+  const rowsHtml = refState.rows.map(r => {
+    const cells = cfg.listCols.map(c => {
+      if (c === 'icon') {
+        return r.icon_slug
+          ? `<td><img class="ref-icon-preview" src="../assets/dino/${r.icon_slug}.png" alt="" onerror="this.style.display='none'"></td>`
+          : '<td></td>';
+      }
+      if (c === 'formation_name') return `<td>${formationName(r.formation_id)}</td>`;
+      if (c === 'symbol' || c === 'code') return `<td><span class="flagtip-code cat-${r.category || 'uncertain'}">${r[c] || '—'}</span></td>`;
+      if (c === 'category') return `<td>${r.category ? `<span class="ref-diet cat-${r.category}"></span>${r.category}` : '—'}</td>`;
+      const v = r[c];
+      return `<td>${v === null || v === undefined || v === '' ? '—' : String(v)}</td>`;
+    }).join('');
+    const activeBadge = `<span class="ref-badge${r.is_active ? ' on' : ''}">${r.is_active ? 'active' : 'hidden'}</span>`;
+    return `<tr class="${r.is_active ? '' : 'inactive'}">
+      ${cells}
+      <td>${activeBadge}</td>
+      <td class="ref-actions-cell">
+        <button class="ref-link-btn" onclick="refOpenEditor('${r.id}')">Edit</button>
+        <button class="ref-link-btn" onclick="refToggleActive('${r.id}')">${r.is_active ? 'Hide' : 'Show'}</button>
+        <button class="ref-link-btn danger" onclick="refDelete('${r.id}')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `<table class="ref-table">
+    <thead><tr>${headers}<th>Status</th><th></th></tr></thead>
+    <tbody>${rowsHtml}</tbody></table>`;
+}
+
+function refOpenEditor(id) {
+  const cfg = REF_CONFIG[refState.type];
+  refState.editingId = id;
+  const row = id ? refState.rows.find(r => r.id === id) : {};
+  document.getElementById('ref-modal-title').textContent =
+    (id ? 'Edit ' : 'Add ') + cfg.label;
+
+  const body = cfg.columns.map(col => {
+    const val = row[col.key] ?? col.default ?? '';
+    let field;
+    if (col.type === 'formation') {
+      const opts = refState.formations.map(f =>
+        `<option value="${f.id}" ${f.id === val ? 'selected' : ''}>${f.name}</option>`).join('');
+      field = `<select class="form-select" id="ref-f-${col.key}"><option value="">— select —</option>${opts}</select>`;
+    } else if (col.type === 'select') {
+      const blank = col.required ? '' : `<option value="" ${!val ? 'selected' : ''}>—</option>`;
+      const opts = col.options.map(o =>
+        `<option value="${o}" ${o === val ? 'selected' : ''}>${o}</option>`).join('');
+      field = `<select class="form-select" id="ref-f-${col.key}">${blank}${opts}</select>`;
+    } else {
+      const t = col.type === 'int' ? 'number' : 'text';
+      const oninput = (refState.type === 'taxa' && col.key === 'scientific_name')
+        ? ` oninput="refSuggestCode(this.value)"` : '';
+      field = `<input class="form-input" id="ref-f-${col.key}" type="${t}" value="${String(val).replace(/"/g,'&quot;')}"${oninput}>`;
+    }
+    return `<div class="form-group">
+      <label class="form-label">${col.label}${col.required ? ' *' : ''}</label>
+      ${field}
+      ${col.hint ? `<div style="font-size:.72rem;color:var(--text-dim);margin-top:3px">${col.hint}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  document.getElementById('ref-modal-body').innerHTML = body;
+  openModal('ref-modal');
+}
+
+// Auto-fill the 2+2 species code from the scientific name while typing (if empty/unedited).
+function refSuggestCode(sciName) {
+  const el = document.getElementById('ref-f-code');
+  if (!el) return;
+  if (!el.value || el.dataset.auto === '1') {
+    const [g, s] = (sciName || '').trim().split(/\s+/);
+    el.value = ((g || '').slice(0, 2) + (s || '').slice(0, 2)).toUpperCase();
+    el.dataset.auto = '1';
+  }
+}
+
+async function refSave() {
+  const cfg = REF_CONFIG[refState.type];
+  const btn = document.getElementById('ref-save-btn');
+  const payload = {};
+  for (const col of cfg.columns) {
+    const el = document.getElementById(`ref-f-${col.key}`);
+    let v = el.value;
+    if (col.type === 'int') v = v === '' ? (col.default ?? null) : parseInt(v, 10);
+    else v = (typeof v === 'string' ? v.trim() : v) || null;
+    if (col.required && (v === null || v === '')) {
+      showToast(`${col.label} is required`, true); return;
+    }
+    payload[col.key] = v;
+  }
+  if (refState.editingId) payload.id = refState.editingId;
+
+  btn.innerHTML = '<span class="spinner"></span>'; btn.disabled = true;
+  const { error } = await db.from(cfg.table).upsert(payload, { onConflict: 'id' });
+  btn.textContent = 'Save'; btn.disabled = false;
+  if (error) { showToast(error.message, true); return; }
+  showToast(`${cfg.label} saved`);
+  closeModal('ref-modal');
+  await refLoad();
+}
+
+async function refToggleActive(id) {
+  const row = refState.rows.find(r => r.id === id); if (!row) return;
+  const { error } = await db.from(REF_CONFIG[refState.type].table)
+    .update({ is_active: !row.is_active }).eq('id', id);
+  if (error) { showToast(error.message, true); return; }
+  refLoad();
+}
+
+function refDelete(id) {
+  const cfg = REF_CONFIG[refState.type];
+  const row = refState.rows.find(r => r.id === id); if (!row) return;
+  const label = row.scientific_name || row.name || row.value || 'this entry';
+  document.getElementById('confirm-title').textContent  = `Delete ${cfg.label}`;
+  document.getElementById('confirm-text').textContent   = `Delete “${label}”?`;
+  document.getElementById('confirm-sub').textContent    = 'This permanently removes it. Consider “Hide” to keep it for historical records.';
+  document.getElementById('confirm-ok-btn').textContent = 'Delete';
+  document.getElementById('confirm-ok-btn').className   = 'btn btn-danger';
+  pendingAction = async () => {
+    const { error } = await db.from(cfg.table).delete().eq('id', id);
+    if (error) { showToast(error.message, true); return; }
+    showToast(`${cfg.label} deleted`);
+    refLoad();
+  };
+  openModal('confirm-modal');
+}
+
+// ── SERVICE WORKER ────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
+}
+</script>
+</body>
+</html>

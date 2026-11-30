@@ -2915,7 +2915,7 @@ function refDelete(id) {
 
 // ── SERVICE WORKER ────────────────────────────────────────────
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+  navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
 </body>
