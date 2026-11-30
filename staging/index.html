@@ -2078,6 +2078,15 @@ function specsAutofillTaxonomy(cascade) {
 
 function renderSpecDetail(occ) {
   const { code, category } = specsSpeciesInfo(occ.scientific_name);
+  const valuationSection = currentRole === 'admin' ? `<details class="spec-section" open>
+    <summary>Valuation</summary>
+    <div id="financial-fields" class="spec-fields">
+      <div class="spec-fg"><label for="financial-appraisal">Appraisal (USD)</label><input id="financial-appraisal" type="number" min="0" step="0.01" disabled></div>
+      <div class="spec-fg"><label for="financial-valuation">Valuation (USD)</label><input id="financial-valuation" type="number" min="0" step="0.01" disabled></div>
+      <div class="spec-fg full"><label for="financial-notes">Notes</label><textarea id="financial-notes" disabled></textarea></div>
+      <div class="spec-fg full"><button id="financial-save" class="btn btn-gold btn-sm" type="button" onclick="saveFinancials()" disabled>Save appraisal & valuation</button></div>
+    </div>
+  </details>` : '';
   const sections = SPEC_SECTIONS.map(sec => {
     if (sec.arrays) {
       const fields = sec.arrays.map(([col, label]) => `<div class="spec-fg full"><label>${label}</label><input id="sd2-${col}"></div>`).join('');
@@ -2087,7 +2096,7 @@ function renderSpecDetail(occ) {
     if (sec.title.startsWith('Identification')) {
       fields = `<div class="spec-fg full"><button class="btn btn-ghost btn-sm" type="button" onclick="specsAutofillTaxonomy(true)">↻ Auto-fill hierarchy from scientific name</button></div>` + fields;
     }
-    return `<details class="spec-section"${sec.open ? ' open' : ''}><summary>${sec.title}</summary><div class="spec-fields">${fields}</div></details>`;
+    return (sec.title === 'Event & Collectors' ? valuationSection : '') + `<details class="spec-section"${sec.open ? ' open' : ''}><summary>${sec.title}</summary><div class="spec-fields">${fields}</div></details>`;
   }).join('');
 
   document.getElementById('specs-detail').innerHTML = `
@@ -2131,6 +2140,7 @@ function renderSpecDetail(occ) {
       </div>
     </div>`;
 
+  if (currentRole === 'admin') loadFinancials(occ.id);
   // populate field values
   SPEC_SECTIONS.forEach(sec => {
     (sec.fields || []).forEach(([col]) => {
@@ -2170,6 +2180,31 @@ async function specsSave() {
   // refresh header/tiles
   const { data: occ } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', specsState.currentId).single();
   if (occ) renderSpecDetail(occ), specsLoadMediaAndCustody(specsState.currentId);
+}
+
+
+async function loadFinancials(id) {
+ const {data,error}=await db.from('occurrence_financials').select('appraisal_usd,valuation_usd,notes').eq('occurrence_id',id).maybeSingle();
+ if(specsState.currentId!==id || currentRole!=='admin') return;
+ if(error){showToast('Could not load appraisal and valuation',true);return;}
+ for(const [name,col] of [['appraisal','appraisal_usd'],['valuation','valuation_usd'],['notes','notes']]){
+  const el=document.getElementById('financial-'+name);if(!el)return;el.value=data?.[col]??'';el.disabled=false;
+ }
+ document.getElementById('financial-save').disabled=false;
+}
+async function saveFinancials(){
+ if(currentRole!=='admin')return;
+ const payload={occurrence_id:specsState.currentId};
+ for(const name of ['appraisal','valuation']){
+  const el=document.getElementById('financial-'+name);if(!el||el.disabled)return;
+  const value=el.value.trim();
+  if(el.validity.badInput||(value!==''&&(!/^\d+(\.\d{1,2})?$/.test(value)||Number(value)>999999999999.99))){showToast('Enter a non-negative USD amount with at most two decimal places',true);return;}
+  payload[name+'_usd']=value===''?null:value;
+ }
+ payload.notes=document.getElementById('financial-notes').value.trim()||null;
+ const button=document.getElementById('financial-save');button.disabled=true;
+ try{const {error}=await db.from('occurrence_financials').upsert(payload);showToast(error?'Could not save appraisal and valuation':'Appraisal and valuation saved',!!error);}
+ finally{if(button.isConnected)button.disabled=false;}
 }
 
 async function specsLoadMediaAndCustody(id) {
