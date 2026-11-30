@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>WDC — Complete Your Account · Staging</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --primary: #4A3728;
+    --gold:    #A07840;
+    --bg:      #FAF7F2;
+    --surface: #FFFFFF;
+    --border:  #E0D5C5;
+    --text:    #2C2018;
+    --text-dim:#8A7060;
+    --danger:  #C02020;
+    --success: #276C27;
+    --radius:  10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--primary); color: var(--text);
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+
+  .card {
+    background: var(--surface); border-radius: 14px;
+    width: 100%; max-width: 440px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.35); overflow: hidden;
+  }
+  .card-header {
+    background: var(--primary); color: white;
+    padding: 20px 24px;
+  }
+  .card-header .org  { font-size: 1rem; font-weight: 700; opacity: .8; }
+  .card-header .title{ font-size: 1.3rem; font-weight: 700; margin-top: 2px; }
+  .card-header .sub  { font-size: .82rem; opacity: .65; margin-top: 4px; }
+  .card-body { padding: 24px; }
+
+  .section-label {
+    font-size: .7rem; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--text-dim);
+    margin: 20px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px;
+  }
+  .section-label:first-child { margin-top: 0; }
+
+  .form-group { margin-bottom: 14px; }
+  .form-label {
+    display: block; font-size: .8rem; font-weight: 600;
+    color: var(--text-dim); margin-bottom: 4px;
+  }
+  .form-label .req { color: var(--danger); margin-left: 2px; }
+  .form-input {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .9rem; background: var(--surface);
+    color: var(--text); outline: none; transition: border-color .15s;
+  }
+  .form-input:focus { border-color: var(--gold); }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+
+  .strength-bar {
+    height: 4px; border-radius: 2px; margin-top: 6px;
+    background: #eee; overflow: hidden;
+  }
+  .strength-fill {
+    height: 100%; width: 0; border-radius: 2px;
+    transition: width .3s, background .3s;
+  }
+  .strength-label { font-size: .75rem; color: var(--text-dim); margin-top: 4px; }
+
+  .error-box {
+    background: #fee; border: 1px solid #fcc; color: var(--danger);
+    padding: 10px 14px; border-radius: 8px; font-size: .83rem;
+    margin-bottom: 16px; display: none;
+  }
+
+  .btn {
+    width: 100%; padding: 12px; border-radius: 8px; border: none;
+    font-size: .95rem; font-weight: 700; cursor: pointer;
+    transition: opacity .15s; margin-top: 8px;
+  }
+  .btn:hover { opacity: .88; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: white; }
+
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,.4); border-top-color: white;
+    border-radius: 50%; animation: spin .7s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Loading overlay */
+  #loading {
+    position: fixed; inset: 0; background: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    color: white; font-size: 1rem; z-index: 10;
+  }
+  #loading.hidden { display: none; }
+
+  /* Success screen */
+  #success-screen {
+    display: none; text-align: center; padding: 40px 24px;
+  }
+  .success-icon { font-size: 3rem; margin-bottom: 16px; }
+  .success-title { font-size: 1.2rem; font-weight: 700; color: var(--primary); margin-bottom: 8px; }
+  .success-sub { font-size: .88rem; color: var(--text-dim); line-height: 1.5; }
+  .redirect-note { font-size: .8rem; color: var(--text-dim); margin-top: 20px; }
+#staging-heading{position:fixed;inset:0 0 auto;z-index:2147483647;background:#124c87;color:white;text-align:center;font:bold 14px/26px system-ui;padding-top:env(safe-area-inset-top)}html{border-top:calc(26px + env(safe-area-inset-top)) solid #124c87}#header,.topbar{background:#124c87!important}.login-title{color:#124c87!important}</style>
+</head>
+<body><div id="staging-heading">STAGING · Test data</div>
+
+<div id="loading">Verifying your invitation…</div>
+
+<div class="card" id="main-card" style="display:none">
+
+  <!-- Form screen -->
+  <div id="form-screen">
+    <div class="card-header">
+      <div class="org">Wyoming Dinosaur Center</div>
+      <div class="title">Complete Your Account</div>
+      <div class="sub">Please fill in your details to finish setting up access.</div>
+    </div>
+    <div class="card-body">
+
+      <div class="error-box" id="error-box"></div>
+
+      <div id="profile-fields">
+        <div class="section-label">Your Name</div>
+        <div class="form-group">
+          <label class="form-label">Full Name <span class="req">*</span></label>
+          <input class="form-input" type="text" id="full-name" placeholder="Jane Smith" autocomplete="name">
+        </div>
+
+        <div class="section-label">Contact</div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input class="form-input" type="tel" id="phone" placeholder="(307) 555-0100" autocomplete="tel">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Street Address</label>
+          <input class="form-input" type="text" id="address-street" placeholder="123 Main St" autocomplete="address-line1">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">City</label>
+            <input class="form-input" type="text" id="address-city" placeholder="Thermopolis" autocomplete="address-level2">
+          </div>
+          <div class="form-group" style="max-width:80px">
+            <label class="form-label">State</label>
+            <input class="form-input" type="text" id="address-state" placeholder="WY" maxlength="2" autocomplete="address-level1">
+          </div>
+          <div class="form-group" style="max-width:100px">
+            <label class="form-label">ZIP</label>
+            <input class="form-input" type="text" id="address-zip" placeholder="82443" maxlength="10" autocomplete="postal-code">
+          </div>
+        </div>
+      </div>
+
+      <div class="section-label" id="password-label">Set Your Password</div>
+      <div class="form-group">
+        <label class="form-label">Password <span class="req">*</span></label>
+        <input class="form-input" type="password" id="password" placeholder="At least 8 characters"
+               autocomplete="new-password" oninput="checkStrength()">
+        <div class="strength-bar"><div class="strength-fill" id="strength-fill"></div></div>
+        <div class="strength-label" id="strength-label"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password <span class="req">*</span></label>
+        <input class="form-input" type="password" id="password-confirm" placeholder="Re-enter password"
+               autocomplete="new-password">
+      </div>
+
+      <button class="btn btn-primary" id="submit-btn" onclick="doSubmit()">
+        Complete Account Setup
+      </button>
+
+    </div>
+  </div>
+
+  <!-- Success screen -->
+  <div id="success-screen">
+    <div class="success-icon">🦕</div>
+    <div class="success-title">You're all set!</div>
+    <div class="success-sub">Your account has been created.<br>Taking you to the app…</div>
+    <div class="redirect-note" id="redirect-note"></div>
+  </div>
+
+  <!-- Expired / used-link screen: self-service request for a fresh link -->
+  <div id="expired-screen" style="display:none">
+    <div class="card-header">
+      <div class="org">Wyoming Dinosaur Center</div>
+      <div class="title">Link expired</div>
+      <div class="sub">This link has expired or was already used.</div>
+    </div>
+    <div class="card-body">
+      <div class="error-box" id="expired-error"></div>
+      <p style="font-size:.88rem;color:var(--text-dim);line-height:1.5;margin-bottom:16px">
+        Enter your email and we'll send you a fresh link. Reset links are single-use and
+        expire after about an hour, so open the new one soon.
+      </p>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" type="email" id="expired-email"
+               placeholder="you@wyomingdinosaurcenter.org" autocomplete="email">
+      </div>
+      <button class="btn btn-primary" id="expired-btn" onclick="requestNewLink()">Send me a new link</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SUPABASE_URL  = 'https://numaywmbqrnrxpzugswu.supabase.co';
+const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51bWF5d21icXJucnhwenVnc3d1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNjIwMDQsImV4cCI6MjExMTYzODAwNH0._DD2C5PVVTsvTromfd8ojXeDiwGC-22XZaxdouH-tLw";
+const FIELD_URL     = 'https://wyomingdinosaurcenter.github.io/field/staging/';
+const ADMIN_URL     = 'https://wyomingdinosaurcenter.github.io/admin/staging/';
+
+// IMPORTANT: isolate this page's auth from the admin/field apps. Without this, an
+// admin already signed in on this browser leaves a session in shared storage, and the
+// onboarding page could act on THAT account instead of the invited/recovering user —
+// e.g. setting the new password on the wrong account. persistSession:false means we
+// neither read nor write the shared session; we only ever use the session that the
+// invite/recovery link itself establishes (in memory). storageKey is a further guard.
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: true,
+    storageKey: 'stage_wdc-onboard-scratch'
+  }
+});
+
+let currentUser    = null;
+let currentToken   = null;  // access token kept for direct API calls
+
+// Determine the flow from OUR OWN query marker, read synchronously at load before the
+// Supabase client can rewrite the URL. This is deterministic across every auth flow
+// (implicit hash tokens OR PKCE ?code=), unlike Supabase's `type`, which lives in the
+// hash and is often cleared before we can read it. ?mode=recovery → password-only form.
+let flow = new URLSearchParams(window.location.search).get('mode') === 'recovery' ? 'reset' : 'setup';
+
+// The most reliable signal: Supabase fires PASSWORD_RECOVERY when it detects a
+// recovery link in the URL — for BOTH the hash-token flow (backup link) and the
+// PKCE ?code= flow (the emailed link). The `type=` URL param is only present in
+// some of those, so we key off this event instead.
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    flow = 'reset';
+    if (session) { currentUser = session.user; currentToken = session.access_token; }
+    try { history.replaceState(null, '', window.location.pathname); } catch (_) {}
+    showForm();      // reveal the (password-only) form regardless of init() timing
+    applyFlow();
+  }
+});
+
+// ── Screen switching ──────────────────────────────────────────
+function showForm() {
+  document.getElementById('loading')?.classList.add('hidden');
+  const card = document.getElementById('main-card'); if (card) card.style.display = 'block';
+  document.getElementById('form-screen').style.display = 'block';
+  document.getElementById('expired-screen').style.display = 'none';
+  document.getElementById('success-screen').style.display = 'none';
+}
+function showExpired() {
+  document.getElementById('loading')?.classList.add('hidden');
+  const card = document.getElementById('main-card'); if (card) card.style.display = 'block';
+  document.getElementById('form-screen').style.display = 'none';
+  document.getElementById('success-screen').style.display = 'none';
+  document.getElementById('expired-screen').style.display = 'block';
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+}
+
+// Self-service: send the person a fresh recovery link (no admin needed).
+// resetPasswordForEmail is a public auth endpoint and returns success whether or not
+// the address exists (anti-enumeration), so we always show the same confirmation.
+async function requestNewLink() {
+  const email = document.getElementById('expired-email').value.trim();
+  const btn   = document.getElementById('expired-btn');
+  const err   = document.getElementById('expired-error');
+  err.style.display = 'none';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    err.textContent = 'Please enter a valid email address.'; err.style.display = 'block'; return;
+  }
+  btn.innerHTML = '<span class="spinner"></span> Sending…'; btn.disabled = true;
+  const redirectTo = location.origin + location.pathname + '?mode=recovery';
+  try { await db.auth.resetPasswordForEmail(email, { redirectTo }); } catch (_) { /* shown same either way */ }
+  document.getElementById('expired-screen').innerHTML =
+    '<div class="card-header"><div class="org">Wyoming Dinosaur Center</div>' +
+    '<div class="title">Check your email</div></div>' +
+    '<div class="card-body" style="text-align:center">' +
+    '<div style="font-size:2.6rem;margin:6px 0">📬</div>' +
+    '<p style="font-size:.9rem;line-height:1.5;color:var(--text-dim)">If an account exists for <strong>' +
+    escapeHtml(email) + '</strong>, a fresh password-reset link is on its way. It expires in about an hour — open it soon, in your normal browser.</p></div>';
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+async function init() {
+  // Parse tokens from URL hash (magic link)
+  const hash = window.location.hash.substring(1);
+  const params = new URLSearchParams(hash);
+  const accessToken  = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+
+  // Secondary signal (the primary is the PASSWORD_RECOVERY event above): some links
+  // also carry type=recovery in the hash/query. Never downgrade a reset already set
+  // by the event — only upgrade setup → reset.
+  const linkType = params.get('type') || new URLSearchParams(window.location.search).get('type') || '';
+  if (linkType === 'recovery') flow = 'reset';
+
+  let session = null;
+
+  if (accessToken && refreshToken) {
+    const { data, error } = await db.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken
+    });
+    if (!error) session = data.session;
+  } else {
+    const { data } = await db.auth.getSession();
+    session = data.session;
+  }
+
+  if (session?.user) {
+    currentUser  = session.user;
+    currentToken = session.access_token;
+    history.replaceState(null, '', window.location.pathname);
+    showForm();
+    applyFlow();
+    await prefillProfile();
+  } else {
+    showExpired();
+  }
+}
+
+// Adjust the form for a password reset vs a new-account setup.
+function applyFlow() {
+  const title = document.querySelector('.card-header .title');
+  const sub   = document.querySelector('.card-header .sub');
+  if (flow === 'reset') {
+    document.getElementById('profile-fields').style.display = 'none';   // password only
+    document.getElementById('password-label').textContent = 'Choose a New Password';
+    if (title) title.textContent = 'Reset Your Password';
+    if (sub)   sub.textContent = 'Enter a new password to finish signing in.';
+    document.getElementById('submit-btn').textContent = 'Update Password';
+  }
+}
+
+// Prefill any details we already have so nothing shows blank (setup flow).
+async function prefillProfile() {
+  if (flow !== 'setup') return;
+  let prof = null;
+  try {
+    const { data } = await db.from('profiles')
+      .select('full_name, phone, mailing_address').eq('id', currentUser.id).single();
+    prof = data;
+  } catch (_) { /* profile may not exist yet */ }
+  const meta = currentUser.user_metadata || {};
+  const name = (prof && prof.full_name) || (meta.full_name && meta.full_name !== currentUser.email ? meta.full_name : '');
+  if (name) document.getElementById('full-name').value = name;
+  if (prof && prof.phone) document.getElementById('phone').value = prof.phone;
+}
+
+init();
+
+// ── PASSWORD STRENGTH ─────────────────────────────────────────
+function checkStrength() {
+  const pw = document.getElementById('password').value;
+  const fill = document.getElementById('strength-fill');
+  const label = document.getElementById('strength-label');
+  let score = 0;
+  if (pw.length >= 8)  score++;
+  if (pw.length >= 12) score++;
+  if (/[A-Z]/.test(pw)) score++;
+  if (/[0-9]/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  const levels = [
+    { w: '0%',   bg: '#eee',          text: '' },
+    { w: '25%',  bg: 'var(--danger)', text: 'Weak' },
+    { w: '50%',  bg: '#E09020',       text: 'Fair' },
+    { w: '75%',  bg: '#A07840',       text: 'Good' },
+    { w: '100%', bg: 'var(--success)',text: 'Strong' },
+  ];
+  const lvl = levels[Math.min(score, 4)];
+  fill.style.width = lvl.w;
+  fill.style.background = lvl.bg;
+  label.textContent = lvl.text;
+}
+
+// ── SUBMIT ────────────────────────────────────────────────────
+async function doSubmit() {
+  const password  = document.getElementById('password').value;
+  const confirm   = document.getElementById('password-confirm').value;
+  const btn       = document.getElementById('submit-btn');
+
+  document.getElementById('error-box').style.display = 'none';
+
+  // Password is required in both flows.
+  if (password.length < 8) return showError('Password must be at least 8 characters.');
+  if (password !== confirm) return showError('Passwords do not match.');
+
+  // ── RESET flow: only set the new password, leave the profile untouched ──
+  if (flow === 'reset') {
+    btn.innerHTML = '<span class="spinner"></span> Updating…';
+    btn.disabled = true;
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentToken}`, 'apikey': SUPABASE_ANON },
+      body: JSON.stringify({ password })
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      showError(e.msg || e.message || `Auth error ${res.status}`);
+      reset(); return;
+    }
+    showSuccess(); return;
+  }
+
+  // ── SETUP flow: collect profile details + set password ──
+  const fullName  = document.getElementById('full-name').value.trim();
+  const phone     = document.getElementById('phone').value.trim();
+  const street    = document.getElementById('address-street').value.trim();
+  const city      = document.getElementById('address-city').value.trim();
+  const state     = document.getElementById('address-state').value.trim().toUpperCase();
+  const zip       = document.getElementById('address-zip').value.trim();
+
+  if (!fullName) return showError('Please enter your full name.');
+
+  btn.innerHTML = '<span class="spinner"></span> Saving…';
+  btn.disabled = true;
+
+  // Build mailing address string
+  const addressParts = [street, city, state, zip].filter(Boolean);
+  const mailingAddress = addressParts.length
+    ? [street, `${city}${city && state ? ', ' : ''}${state} ${zip}`.trim()].filter(Boolean).join('\n')
+    : '';
+
+  // 1. Set password + user metadata via direct REST call (bypasses client session issues)
+  const authRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${currentToken}`,
+      'apikey': SUPABASE_ANON
+    },
+    body: JSON.stringify({
+      password,
+      data: { full_name: fullName, phone, mailing_address: mailingAddress }
+    })
+  });
+  if (!authRes.ok) {
+    const e = await authRes.json().catch(() => ({}));
+    showError(e.msg || e.message || `Auth error ${authRes.status}`);
+    reset(); return;
+  }
+
+  // 2. Update profile — only send fields the user actually provided, so we never
+  //    overwrite existing data with blanks.
+  const patch = { full_name: fullName };
+  if (phone) patch.phone = phone;
+  if (mailingAddress) patch.mailing_address = mailingAddress;
+  const profileRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${currentUser.id}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${currentToken}`,
+      'apikey': SUPABASE_ANON,
+      'Prefer': 'return=minimal'
+    },
+    body: JSON.stringify(patch)
+  });
+  if (!profileRes.ok) {
+    const e = await profileRes.json().catch(() => ({}));
+    showError(e.message || `Profile error ${profileRes.status}`);
+    reset(); return;
+  }
+
+  // 3. Show success then redirect
+  showSuccess();
+}
+
+function showSuccess() {
+  document.querySelector('.success-title').textContent =
+    flow === 'reset' ? 'Password updated!' : "You're all set!";
+  document.querySelector('.success-sub').innerHTML =
+    (flow === 'reset' ? 'Your password has been updated.' : 'Your account has been created.') + '<br>Taking you to the app…';
+  document.getElementById('form-screen').style.display = 'none';
+  document.getElementById('success-screen').style.display = 'block';
+
+  // Determine redirect based on role
+  redirectAfterDelay();
+}
+
+async function redirectAfterDelay() {
+  const { data: profile } = await db
+    .from('profiles').select('role').eq('id', currentUser.id).single();
+
+  const adminApp = profile?.role === 'admin' || profile?.role === 'management';
+  const dest = adminApp ? ADMIN_URL : FIELD_URL;
+  const appName = adminApp ? 'Admin Console' : 'Field App';
+
+  document.getElementById('redirect-note').textContent =
+    `Redirecting to ${appName} in a moment…`;
+
+  setTimeout(() => { window.location.href = dest; }, 2500);
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function reset() {
+  const btn = document.getElementById('submit-btn');
+  btn.textContent = 'Complete Account Setup';
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
