@@ -1269,8 +1269,10 @@ function confirmDelete(userId, email) {
 }
 
 async function confirmAction() {
+  const action = pendingAction;
+  pendingAction = null;
   closeModal('confirm-modal');
-  if (pendingAction) { await pendingAction(); pendingAction = null; }
+  if (action) await action();
 }
 
 // ── EDGE FUNCTION ─────────────────────────────────────────────
@@ -2037,6 +2039,40 @@ function specsBack() {
   specsLoad(); // refresh list to reflect edits
 }
 
+function confirmSpecimenDelete(occ, button) {
+  if (currentRole !== 'admin' || specsState.currentId !== occ.id) return;
+  const label = occ.catalogNumber || 'this specimen';
+  document.getElementById('confirm-title').textContent = 'Delete specimen';
+  document.getElementById('confirm-text').textContent = `Permanently delete ${label}?`;
+  document.getElementById('confirm-sub').textContent =
+    'This removes the specimen, its photo links, and its chain-of-custody entries. Photo files remain in storage.';
+  const confirmButton = document.getElementById('confirm-ok-btn');
+  confirmButton.textContent = 'Delete specimen';
+  confirmButton.className = 'btn btn-danger';
+  pendingAction = async () => {
+    if (currentRole !== 'admin' || specsState.currentId !== occ.id || !button.isConnected || button.disabled) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await db.from('occurrences').delete().eq('id', occ.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        showToast('No specimen was deleted. Refresh the catalog and check your permissions.', true);
+        return;
+      }
+      if (specsState.currentId === occ.id) {
+        specsState.currentId = null;
+        specsBack();
+      }
+      showToast(`${label} deleted`);
+    } catch (error) {
+      showToast(`Could not delete ${label}. ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  openModal('confirm-modal');
+}
+
 function specFieldHtml(col, label, type, options) {
   const id = `sd2-${col}`;
   if (type === 'select') {
@@ -2101,6 +2137,7 @@ function renderSpecDetail(occ) {
         <div class="spec-detail-title">${occ.catalogNumber || 'Specimen'}</div>
         <div class="spec-detail-sub">${occ.scientific_name || 'unidentified'} · ${occ.locations ? occ.locations.site_code : '—'}</div>
       </div>
+      ${currentRole === 'admin' ? '<button class="btn btn-danger btn-sm" id="spec-delete-btn" type="button">Delete specimen</button>' : ''}
       <button class="btn btn-primary" onclick="specsSave()">Save changes</button>
     </div>
     <div class="spec-detail-body">
@@ -2142,6 +2179,9 @@ function renderSpecDetail(occ) {
         </div>
       </div>
     </div>`;
+
+  const deleteButton = document.getElementById('spec-delete-btn');
+  if (deleteButton) deleteButton.onclick = () => confirmSpecimenDelete(occ, deleteButton);
 
   // populate field values
   SPEC_SECTIONS.forEach(sec => {
