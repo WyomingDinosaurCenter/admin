@@ -432,6 +432,8 @@
   .spec-side h4 { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin: 4px 0 8px; }
   .spec-media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 20px; }
   .spec-media-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
+  .spec-media-item { min-width: 0; overflow-wrap: anywhere; }
+  .spec-media-item .btn { margin-top: 4px; }
   .spec-media-empty, .spec-custody-empty { font-size: .8rem; color: var(--text-dim); margin-bottom: 16px; }
   .spec-photo-upload { margin-bottom: 16px; }
   .spec-photo-status { font-size: .8rem; color: var(--text-dim); }
@@ -2336,6 +2338,41 @@ async function specsUploadPhotos(input) {
   }
 }
 
+function canDeleteSpecimenPhotos() {
+  return Boolean(currentUser && ['management', 'admin'].includes(currentRole));
+}
+
+function confirmSpecimenPhotoDelete(specimenId, photo, button) {
+  if (!canDeleteSpecimenPhotos() || specsState.currentId !== specimenId) return;
+  document.getElementById('confirm-title').textContent = 'Delete photo';
+  document.getElementById('confirm-text').textContent = `Delete “${photo.filename}” from this specimen?`;
+  document.getElementById('confirm-sub').textContent =
+    'This removes the photo from the specimen gallery. The original file stays in storage.';
+  const confirmButton = document.getElementById('confirm-ok-btn');
+  confirmButton.textContent = 'Delete photo';
+  confirmButton.className = 'btn btn-danger';
+  pendingAction = async () => {
+    if (!canDeleteSpecimenPhotos() || specsState.currentId !== specimenId || !button.isConnected || button.disabled) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await db.from('media').delete()
+        .eq('id', photo.id).eq('occurrence_id', specimenId).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        showToast('No photo was deleted. Refresh the specimen and check your permissions.', true);
+        return;
+      }
+      showToast('Photo deleted from the specimen');
+      if (specsState.currentId === specimenId) await specsLoadMedia(specimenId);
+    } catch (error) {
+      showToast(`Could not complete photo deletion. ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  openModal('confirm-modal');
+}
+
 async function specsLoadMedia(id) {
   const mediaEl = document.getElementById('spec-media');
   if (!mediaEl || specsState.currentId !== id) return;
@@ -2352,14 +2389,31 @@ async function specsLoadMedia(id) {
   const urls = new Map((signed || []).map(item => [item.path, item.signedUrl]));
   const grid = document.createElement('div');
   grid.className = 'spec-media-grid';
+  const canDelete = canDeleteSpecimenPhotos();
   for (const photo of media) {
     const url = urls.get(photo.storage_path);
-    if (!url) continue;
-    const img = document.createElement('img');
-    img.src = url;
-    img.alt = photo.filename;
-    img.onclick = () => specLightbox(url);
-    grid.appendChild(img);
+    if (!url && !canDelete) continue;
+    const item = document.createElement('div');
+    item.className = 'spec-media-item';
+    if (url) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = photo.filename;
+      img.onclick = () => specLightbox(url);
+      item.appendChild(img);
+    } else {
+      item.textContent = `${photo.filename} (preview unavailable)`;
+    }
+    if (canDelete) {
+      const button = document.createElement('button');
+      button.className = 'btn btn-ghost btn-sm';
+      button.type = 'button';
+      button.textContent = 'Delete photo';
+      button.setAttribute('aria-label', `Delete photo ${photo.filename}`);
+      button.onclick = () => confirmSpecimenPhotoDelete(id, photo, button);
+      item.appendChild(button);
+    }
+    grid.appendChild(item);
   }
   mediaEl.replaceChildren(grid);
   if (!grid.childElementCount) mediaEl.innerHTML = '<div class="spec-media-empty">Could not load photo previews.</div>';
