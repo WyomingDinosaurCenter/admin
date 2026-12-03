@@ -433,6 +433,8 @@
   .spec-media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 20px; }
   .spec-media-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
   .spec-media-empty, .spec-custody-empty { font-size: .8rem; color: var(--text-dim); margin-bottom: 16px; }
+  .spec-photo-upload { margin-bottom: 16px; }
+  .spec-photo-status { font-size: .8rem; color: var(--text-dim); }
   .spec-storage-current { font-size: .84rem; margin-bottom: 8px; }
   .spec-custody { border-left: 2px solid var(--border); padding-left: 12px; margin-bottom: 16px; }
   .spec-cust-ev { position: relative; padding: 0 0 12px 2px; }
@@ -2020,6 +2022,7 @@ async function specsNew() {
 async function specsOpen(id) {
   specsState.currentId = id;
   const { data: occ, error } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', id).single();
+  if (specsState.currentId !== id) return;
   if (error || !occ) { showToast('Could not load specimen', true); return; }
   document.getElementById('specs-browse-wrap').style.display = 'none';
   const el = document.getElementById('specs-detail');
@@ -2105,6 +2108,15 @@ function renderSpecDetail(occ) {
         <div class="spec-main">${sections}</div>
         <div class="spec-side">
           <h4>Photos</h4>
+          ${canUploadSpecimenPhotos() ? `
+            <div class="spec-photo-upload">
+              <button class="btn btn-ghost btn-sm" type="button"
+                onclick="document.getElementById('spec-photo-files').click()">Upload photos</button>
+              <input id="spec-photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+                data-specimen-id="${occ.id}"
+                onchange="specsUploadPhotos(this)">
+              <div class="spec-photo-status" role="status"></div>
+            </div>` : ''}
           <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
           <h4>Storage location</h4>
           <div id="spec-storage-current" class="spec-storage-current">—</div>
@@ -2172,22 +2184,120 @@ async function specsSave() {
   if (occ) renderSpecDetail(occ), specsLoadMediaAndCustody(specsState.currentId);
 }
 
-async function specsLoadMediaAndCustody(id) {
-  // Media
-  const mediaEl = document.getElementById('spec-media');
-  const { data: media } = await db.from('media').select('*').eq('occurrence_id', id).order('sequence_number');
-  if (!media || !media.length) { mediaEl.innerHTML = '<div class="spec-media-empty">No photos.</div>'; }
-  else {
-    const paths = media.map(m => m.storage_path);
-    const { data: signed } = await db.storage.from('media').createSignedUrls(paths, 3600);
-    const urlByPath = {}; (signed || []).forEach(s => { if (s.signedUrl) urlByPath[s.path] = s.signedUrl; });
-    mediaEl.innerHTML = `<div class="spec-media-grid">${media.map(m => {
-      const u = urlByPath[m.storage_path]; return u ? `<img src="${u}" alt="${m.filename}" onclick="specLightbox('${u}')">` : '';
-    }).join('')}</div>`;
+const SPECIMEN_PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+let specimenPhotoUploadActive = false;
+
+function canUploadSpecimenPhotos() {
+  return Boolean(currentUser && ['intern', 'staff', 'management', 'admin'].includes(currentRole));
+}
+
+async function specsUploadPhotos(input) {
+  const id = input.dataset.specimenId;
+  const userId = currentUser?.id;
+  const files = Array.from(input.files);
+  input.value = '';
+  if (!id || !files.length || !canUploadSpecimenPhotos()) return;
+  if (specimenPhotoUploadActive) {
+    showToast('A photo upload is already in progress.', true);
+    return;
   }
+
+  const panel = input.parentElement;
+  const button = panel.querySelector('button');
+  const status = panel.querySelector('[role="status"]');
+  const bucket = db.storage.from('media');
+  const failures = [];
+  let uploaded = 0;
+  specimenPhotoUploadActive = true;
+  button.disabled = true;
+  status.textContent = 'Preparing upload…';
+  try {
+    const { data: existing, error } = await db.from('media').select('sequence_number')
+      .eq('occurrence_id', id).order('sequence_number', { ascending: false }).limit(1);
+    if (error) throw error;
+    let sequence = existing?.[0]?.sequence_number ?? 0;
+
+    for (const file of files) {
+      const extension = SPECIMEN_PHOTO_TYPES[file.type];
+      if (!extension || !file.size) {
+        failures.push(`${file.name}: choose a nonempty JPEG, PNG or WebP photo.`);
+        continue;
+      }
+      if (currentUser?.id !== userId || !canUploadSpecimenPhotos()) throw new Error('Your sign-in changed.');
+      status.textContent = `Uploading ${file.name}…`;
+      const mediaId = crypto.randomUUID();
+      const path = `collections/${id}/${mediaId}.${extension}`;
+      const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) {
+        failures.push(`${file.name}: ${uploadError.message}`);
+        continue;
+      }
+      const { error: linkError } = await db.from('media').insert({
+        id: mediaId, occurrence_id: id, storage_path: path, filename: file.name,
+        sequence_number: sequence + 1, media_type: file.type, created_by: userId
+      });
+      if (linkError) {
+        const { data: linked, error: lookupError } = await db.from('media').select('id').eq('id', mediaId).maybeSingle();
+        if (!linked) {
+          if (!lookupError && currentUser?.id === userId && ['management', 'admin'].includes(currentRole)) {
+            await bucket.remove([path]);
+          }
+          failures.push(`${file.name}: could not link photo to specimen. ${linkError.message}`);
+          continue;
+        }
+      }
+      sequence++;
+      uploaded++;
+    }
+  } catch (error) {
+    failures.push(error.message);
+  } finally {
+    specimenPhotoUploadActive = false;
+    button.disabled = false;
+    const summary = `${uploaded} of ${files.length} photos uploaded.`;
+    status.textContent = [summary, ...failures].join(' ');
+    if (!panel.isConnected) showToast([summary, ...failures].join(' '), Boolean(failures.length));
+    if (uploaded && specsState.currentId === id) await specsLoadMedia(id);
+  }
+}
+
+async function specsLoadMedia(id) {
+  const mediaEl = document.getElementById('spec-media');
+  if (!mediaEl || specsState.currentId !== id) return;
+  const { data: media, error } = await db.from('media').select('*').eq('occurrence_id', id)
+    .order('sequence_number').order('created_at').order('id');
+  if (!mediaEl.isConnected || specsState.currentId !== id) return;
+  if (error || !media.length) {
+    mediaEl.innerHTML = error ? '<div class="spec-media-empty">Could not load photos.</div>'
+      : '<div class="spec-media-empty">No photos.</div>';
+    return;
+  }
+  const { data: signed } = await db.storage.from('media').createSignedUrls(media.map(m => m.storage_path), 3600);
+  if (!mediaEl.isConnected || specsState.currentId !== id) return;
+  const urls = new Map((signed || []).map(item => [item.path, item.signedUrl]));
+  const grid = document.createElement('div');
+  grid.className = 'spec-media-grid';
+  for (const photo of media) {
+    const url = urls.get(photo.storage_path);
+    if (!url) continue;
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = photo.filename;
+    img.onclick = () => specLightbox(url);
+    grid.appendChild(img);
+  }
+  mediaEl.replaceChildren(grid);
+  if (!grid.childElementCount) mediaEl.innerHTML = '<div class="spec-media-empty">Could not load photo previews.</div>';
+}
+
+async function specsLoadMediaAndCustody(id) {
+  await specsLoadMedia(id);
+  if (specsState.currentId !== id) return;
   // Custody
   const custEl = document.getElementById('spec-custody');
+  if (!custEl) return;
   const { data: events } = await db.from('custody_events').select('*').eq('occurrence_id', id).order('created_at', { ascending: true });
+  if (!custEl.isConnected || specsState.currentId !== id) return;
   // Current storage = most recent in_storage event
   const storeEl = document.getElementById('spec-storage-current');
   if (storeEl) {
