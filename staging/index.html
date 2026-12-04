@@ -406,6 +406,9 @@
   .spec-stage { font-size: .68rem; padding: 1px 8px; border-radius: 10px; background: var(--border); color: var(--text-dim); text-transform: capitalize; }
   .spec-stage.CATALOG { background: #dff0df; color: var(--success); }
   .spec-stage.FIELD { background: #fdeecf; color: var(--warning); }
+  .spec-stage.ON_LOAN, #sd2-collection_code:has(option[value="ON_LOAN"]:checked) { background: #fce0ec; color: #86194f; }
+  .spec-stage.UNDER_RESEARCH, #sd2-collection_code:has(option[value="UNDER_RESEARCH"]:checked) { background: #dcecff; color: #18477e; }
+  .spec-stage.EXHIBIT, #sd2-collection_code:has(option[value="EXHIBIT"]:checked) { background: #eee2ff; color: #5b2d86; }
   .spec-loadmore { display: block; width: calc(100% - 48px); margin: 12px 24px; }
 
   /* Detail view */
@@ -720,9 +723,6 @@
           <select id="specs-f-taxon"      onchange="specsLoad()"><option value="">All taxa</option></select>
           <select id="specs-f-collection" onchange="specsLoad()">
             <option value="">Any stage</option>
-            <option value="FIELD">Field</option>
-            <option value="PREP">Prep</option>
-            <option value="CATALOG">Cataloged</option>
           </select>
           <label class="sites-toggle"><input type="checkbox" id="specs-f-needscat" onchange="specsLoad()"> Needs cataloging</label>
           <span style="margin-left:auto;display:flex;gap:8px">
@@ -1821,12 +1821,18 @@ async function intakeCommit() {
 const SPEC_PAGE = 25;
 const NOT_NULL_COLS = ['catalogNumber', 'institution_code', 'basis_of_record'];
 const CUSTODY_TYPES = ['collected','field_jacketed','transferred_to_lab','in_preparation','preparation_complete','cataloged','in_storage','on_loan','returned','on_exhibit','condition_note','other'];
+const SPECIMEN_STAGES = {
+  FIELD: 'Field', PREP: 'Prep', CATALOG: 'Cataloged',
+  ON_LOAN: 'On Loan', UNDER_RESEARCH: 'Under Research', EXHIBIT: 'Exhibit'
+};
+const stageFilter = document.getElementById('specs-f-collection');
+Object.entries(SPECIMEN_STAGES).forEach(([code, label]) => stageFilter.add(new Option(label, code)));
 
 // Detail form layout. Each field: [column, label, type, options?]
 const SPEC_SECTIONS = [
   { title: 'Cataloging', open: true, fields: [
     ['catalogNumber','Catalog number','text'], ['other_catalog_numbers','Previous Catalog Number(s)','textarea'],
-    ['collection_code','Stage','select',['FIELD','PREP','CATALOG']],
+    ['collection_code','Stage','select',Object.keys(SPECIMEN_STAGES)],
     ['type_status','Type status','select',['','holotype','paratype','lectotype','neotype','syntype','referred specimen']],
     ['institution_code','Institution','text'], ['basis_of_record','Basis of record','text'], ['occurrence_id','Occurrence ID (external)','text']
   ]},
@@ -1961,6 +1967,8 @@ function renderSpecTable(container, rows, append) {
   const body = rows.map(o => {
     const { code, category } = specsSpeciesInfo(o.scientific_name);
     const stage = o.collection_code || 'FIELD';
+    const knownStage = Object.hasOwn(SPECIMEN_STAGES, stage);
+    const stageLabel = knownStage ? SPECIMEN_STAGES[stage] : stage.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
     return `<tr onclick="specsOpen('${o.id}')">
       <td><span class="flagtip-code cat-${category}">${code}</span></td>
       <td><b>${o.catalogNumber || '—'}</b></td>
@@ -1968,7 +1976,7 @@ function renderSpecTable(container, rows, append) {
       <td>${o.verbatim_element || '—'}</td>
       <td>${o.locations ? o.locations.site_code : '—'}</td>
       <td>${o.eventDate || '—'}</td>
-      <td><span class="spec-stage ${stage}">${stage.toLowerCase()}</span></td>
+      <td><span class="spec-stage ${knownStage ? stage : ''}">${stageLabel}</span></td>
     </tr>`;
   }).join('');
   if (append) {
@@ -2091,8 +2099,8 @@ function specFieldHtml(col, label, type, options) {
     return `<div class="spec-fg full"><label class="spec-checkbox"><input type="checkbox" id="${id}"> ${label}</label></div>`;
   }
   if (type === 'select') {
-    const opts = options.map(o => `<option value="${o}">${o || '—'}</option>`).join('');
-    return `<div class="spec-fg"><label>${label}</label><select id="${id}">${opts}</select></div>`;
+    const opts = options.map(o => `<option value="${o}">${col === 'collection_code' ? SPECIMEN_STAGES[o] : (o || '—')}</option>`).join('');
+    return `<div class="spec-fg"><label for="${id}">${label}</label><select id="${id}">${opts}</select></div>`;
   }
   if (type === 'textarea') return `<div class="spec-fg full"><label for="${id}">${label}</label><textarea id="${id}"></textarea></div>`;
   const t = type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text');
