@@ -448,6 +448,7 @@
   .spec-pdf-list li { margin-bottom: 6px; }
   .spec-pdf-list a { color: var(--text); }
   .spec-photo-status { font-size: .8rem; color: var(--text-dim); }
+  .spec-temp-storage { margin-bottom: 16px; }
   .spec-storage-current { font-size: .84rem; margin-bottom: 8px; }
   .spec-custody { border-left: 2px solid var(--border); padding-left: 12px; margin-bottom: 16px; }
   .spec-cust-ev { position: relative; padding: 0 0 12px 2px; }
@@ -1874,7 +1875,7 @@ const SPEC_SECTIONS = [
   { title: 'Removal & Handling', fields: [
     ['date_collected','Date collected','date'], ['collected_by','Collected by','text'],
     ['partially_removed','Partially Removed','checkbox'], ['removal_method','Removal method','text'],
-    ['temp_storage_location','Temporary storage','text'], ['collection_date','Permanent Collections Intake Date','date'],
+    ['collection_date','Permanent Collections Intake Date','date'],
     ['staff_signature','Staff signature','text']
   ]},
   { title: 'Occurrence Notes', fields: [
@@ -2216,6 +2217,10 @@ function renderSpecDetail(occ) {
           <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
           <h4>PDF attachments</h4>
           <div id="spec-pdfs"><div class="spec-media-empty">Loading…</div></div>
+          <div class="spec-temp-storage">
+            <h4><label for="sd2-temp_storage_location">Temporary Storage</label></h4>
+            <div class="spec-fg"><input id="sd2-temp_storage_location" type="text"></div>
+          </div>
           <h4>Storage location</h4>
           <div id="spec-storage-current" class="spec-storage-current">—</div>
           <div class="spec-cust-add" style="margin-bottom:18px">
@@ -2246,6 +2251,7 @@ function renderSpecDetail(occ) {
   if (deleteButton) deleteButton.onclick = () => confirmSpecimenDelete(occ, deleteButton);
 
   // populate field values
+  setFieldVal('temp_storage_location', occ.temp_storage_location);
   SPEC_SECTIONS.forEach(sec => {
     (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`);
@@ -2264,6 +2270,8 @@ function renderSpecDetail(occ) {
 
 async function specsSave() {
   const payload = {};
+  const temporaryStorage = document.getElementById('sd2-temp_storage_location');
+  if (temporaryStorage) payload.temp_storage_location = temporaryStorage.value.trim() || null;
   const radialInputs = Array.from(document.querySelectorAll('#specs-detail .spec-radial-point input'));
   const invalidDistance = radialInputs.find(input => !input.validity.valid);
   if (invalidDistance) {
