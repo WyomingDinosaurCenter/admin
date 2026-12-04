@@ -433,7 +433,7 @@
   .spec-media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 20px; }
   .spec-media-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
   .spec-media-empty, .spec-custody-empty { font-size: .8rem; color: var(--text-dim); margin-bottom: 16px; }
-  .spec-photo-upload { margin-bottom: 16px; }
+  .spec-upload-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
   .spec-pdf-list { margin: 0 0 20px; padding-left: 18px; overflow-wrap: anywhere; }
   .spec-pdf-list li { margin-bottom: 6px; }
   .spec-pdf-list a { color: var(--text); }
@@ -2149,25 +2149,26 @@ function renderSpecDetail(occ) {
         <div class="spec-side">
           <h4>Photos</h4>
           ${canUploadSpecimenMedia() ? `
-            <div class="spec-photo-upload">
-              <button class="btn btn-ghost btn-sm" type="button"
-                onclick="document.getElementById('spec-photo-files').click()">Upload photos</button>
-              <input id="spec-photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
-                data-specimen-id="${occ.id}"
-                onchange="specsUploadMedia(this)">
-              <div class="spec-photo-status" role="status"></div>
+            <div class="spec-upload-actions">
+              <div class="spec-photo-upload">
+                <button class="btn btn-ghost btn-sm" type="button"
+                  onclick="document.getElementById('spec-photo-files').click()">Upload photos</button>
+                <input id="spec-photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+                  data-specimen-id="${occ.id}"
+                  onchange="specsUploadMedia(this)">
+                <div class="spec-photo-status" role="status"></div>
+              </div>
+              <div class="spec-photo-upload">
+                <button class="btn btn-ghost btn-sm" type="button"
+                  onclick="document.getElementById('spec-pdf-files').click()">Attach PDFs</button>
+                <input id="spec-pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden
+                  data-specimen-id="${occ.id}"
+                  onchange="specsUploadMedia(this, true)">
+                <div class="spec-photo-status" role="status"></div>
+              </div>
             </div>` : ''}
           <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
           <h4>PDF attachments</h4>
-          ${canUploadSpecimenMedia() ? `
-            <div class="spec-photo-upload">
-              <button class="btn btn-ghost btn-sm" type="button"
-                onclick="document.getElementById('spec-pdf-files').click()">Attach PDFs</button>
-              <input id="spec-pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden
-                data-specimen-id="${occ.id}"
-                onchange="specsUploadMedia(this, true)">
-              <div class="spec-photo-status" role="status"></div>
-            </div>` : ''}
           <div id="spec-pdfs"><div class="spec-media-empty">Loading…</div></div>
           <h4>Storage location</h4>
           <div id="spec-storage-current" class="spec-storage-current">—</div>
