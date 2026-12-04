@@ -434,6 +434,9 @@
   .spec-media-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); }
   .spec-media-empty, .spec-custody-empty { font-size: .8rem; color: var(--text-dim); margin-bottom: 16px; }
   .spec-photo-upload { margin-bottom: 16px; }
+  .spec-pdf-list { margin: 0 0 20px; padding-left: 18px; overflow-wrap: anywhere; }
+  .spec-pdf-list li { margin-bottom: 6px; }
+  .spec-pdf-list a { color: var(--text); }
   .spec-photo-status { font-size: .8rem; color: var(--text-dim); }
   .spec-storage-current { font-size: .84rem; margin-bottom: 8px; }
   .spec-custody { border-left: 2px solid var(--border); padding-left: 12px; margin-bottom: 16px; }
@@ -2045,7 +2048,7 @@ function confirmSpecimenDelete(occ, button) {
   document.getElementById('confirm-title').textContent = 'Delete specimen';
   document.getElementById('confirm-text').textContent = `Permanently delete ${label}?`;
   document.getElementById('confirm-sub').textContent =
-    'This removes the specimen, its photo links, and its chain-of-custody entries. Photo files remain in storage.';
+    'This removes the specimen, its attachment links, and its chain-of-custody entries. Uploaded files remain in storage.';
   const confirmButton = document.getElementById('confirm-ok-btn');
   confirmButton.textContent = 'Delete specimen';
   confirmButton.className = 'btn btn-danger';
@@ -2145,16 +2148,27 @@ function renderSpecDetail(occ) {
         <div class="spec-main">${sections}</div>
         <div class="spec-side">
           <h4>Photos</h4>
-          ${canUploadSpecimenPhotos() ? `
+          ${canUploadSpecimenMedia() ? `
             <div class="spec-photo-upload">
               <button class="btn btn-ghost btn-sm" type="button"
                 onclick="document.getElementById('spec-photo-files').click()">Upload photos</button>
               <input id="spec-photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
                 data-specimen-id="${occ.id}"
-                onchange="specsUploadPhotos(this)">
+                onchange="specsUploadMedia(this)">
               <div class="spec-photo-status" role="status"></div>
             </div>` : ''}
           <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
+          <h4>PDF attachments</h4>
+          ${canUploadSpecimenMedia() ? `
+            <div class="spec-photo-upload">
+              <button class="btn btn-ghost btn-sm" type="button"
+                onclick="document.getElementById('spec-pdf-files').click()">Attach PDFs</button>
+              <input id="spec-pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden
+                data-specimen-id="${occ.id}"
+                onchange="specsUploadMedia(this, true)">
+              <div class="spec-photo-status" role="status"></div>
+            </div>` : ''}
+          <div id="spec-pdfs"><div class="spec-media-empty">Loading…</div></div>
           <h4>Storage location</h4>
           <div id="spec-storage-current" class="spec-storage-current">—</div>
           <div class="spec-cust-add" style="margin-bottom:18px">
@@ -2225,20 +2239,20 @@ async function specsSave() {
 }
 
 const SPECIMEN_PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-let specimenPhotoUploadActive = false;
+let specimenMediaUploadActive = false;
 
-function canUploadSpecimenPhotos() {
+function canUploadSpecimenMedia() {
   return Boolean(currentUser && ['intern', 'staff', 'management', 'admin'].includes(currentRole));
 }
 
-async function specsUploadPhotos(input) {
+async function specsUploadMedia(input, pdfUpload = false) {
   const id = input.dataset.specimenId;
   const userId = currentUser?.id;
   const files = Array.from(input.files);
   input.value = '';
-  if (!id || !files.length || !canUploadSpecimenPhotos()) return;
-  if (specimenPhotoUploadActive) {
-    showToast('A photo upload is already in progress.', true);
+  if (!id || !files.length || !canUploadSpecimenMedia()) return;
+  if (specimenMediaUploadActive) {
+    showToast('A specimen file upload is already in progress.', true);
     return;
   }
 
@@ -2247,8 +2261,9 @@ async function specsUploadPhotos(input) {
   const status = panel.querySelector('[role="status"]');
   const bucket = db.storage.from('media');
   const failures = [];
+  const fileLabel = pdfUpload ? 'PDFs' : 'photos';
   let uploaded = 0;
-  specimenPhotoUploadActive = true;
+  specimenMediaUploadActive = true;
   button.disabled = true;
   status.textContent = 'Preparing upload…';
   try {
@@ -2258,23 +2273,27 @@ async function specsUploadPhotos(input) {
     let sequence = existing?.[0]?.sequence_number ?? 0;
 
     for (const file of files) {
-      const extension = SPECIMEN_PHOTO_TYPES[file.type];
-      if (!extension || !file.size) {
-        failures.push(`${file.name}: choose a nonempty JPEG, PNG or WebP photo.`);
+      const contentType = pdfUpload ? 'application/pdf' : file.type;
+      const extension = pdfUpload ? 'pdf' : SPECIMEN_PHOTO_TYPES[file.type];
+      const valid = pdfUpload
+        ? /\.pdf$/i.test(file.name) && await file.slice(0, 5).text() === '%PDF-'
+        : Boolean(extension && file.size);
+      if (!valid) {
+        failures.push(`${file.name}: ${pdfUpload ? 'Choose a valid PDF.' : 'Choose a nonempty JPEG, PNG or WebP photo.'}`);
         continue;
       }
-      if (currentUser?.id !== userId || !canUploadSpecimenPhotos()) throw new Error('Your sign-in changed.');
+      if (currentUser?.id !== userId || !canUploadSpecimenMedia()) throw new Error('Your sign-in changed.');
       status.textContent = `Uploading ${file.name}…`;
       const mediaId = crypto.randomUUID();
       const path = `collections/${id}/${mediaId}.${extension}`;
-      const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
+      const { error: uploadError } = await bucket.upload(path, file, { contentType, upsert: false });
       if (uploadError) {
         failures.push(`${file.name}: ${uploadError.message}`);
         continue;
       }
       const { error: linkError } = await db.from('media').insert({
         id: mediaId, occurrence_id: id, storage_path: path, filename: file.name,
-        sequence_number: sequence + 1, media_type: file.type, created_by: userId
+        sequence_number: sequence + 1, media_type: contentType, created_by: userId
       });
       if (linkError) {
         const { data: linked, error: lookupError } = await db.from('media').select('id').eq('id', mediaId).maybeSingle();
@@ -2282,7 +2301,7 @@ async function specsUploadPhotos(input) {
           if (!lookupError && currentUser?.id === userId && ['management', 'admin'].includes(currentRole)) {
             await bucket.remove([path]);
           }
-          failures.push(`${file.name}: could not link photo to specimen. ${linkError.message}`);
+          failures.push(`${file.name}: could not link file to specimen. ${linkError.message}`);
           continue;
         }
       }
@@ -2292,9 +2311,9 @@ async function specsUploadPhotos(input) {
   } catch (error) {
     failures.push(error.message);
   } finally {
-    specimenPhotoUploadActive = false;
+    specimenMediaUploadActive = false;
     button.disabled = false;
-    const summary = `${uploaded} of ${files.length} photos uploaded.`;
+    const summary = `${uploaded} of ${files.length} ${fileLabel} uploaded.`;
     status.textContent = [summary, ...failures].join(' ');
     if (!panel.isConnected) showToast([summary, ...failures].join(' '), Boolean(failures.length));
     if (uploaded && specsState.currentId === id) await specsLoadMedia(id);
@@ -2303,21 +2322,46 @@ async function specsUploadPhotos(input) {
 
 async function specsLoadMedia(id) {
   const mediaEl = document.getElementById('spec-media');
-  if (!mediaEl || specsState.currentId !== id) return;
+  const pdfEl = document.getElementById('spec-pdfs');
+  if (!mediaEl || !pdfEl || specsState.currentId !== id) return;
   const { data: media, error } = await db.from('media').select('*').eq('occurrence_id', id)
     .order('sequence_number').order('created_at').order('id');
   if (!mediaEl.isConnected || specsState.currentId !== id) return;
-  if (error || !media.length) {
+  if (error || !media?.length) {
     mediaEl.innerHTML = error ? '<div class="spec-media-empty">Could not load photos.</div>'
       : '<div class="spec-media-empty">No photos.</div>';
+    pdfEl.innerHTML = error ? '<div class="spec-media-empty">Could not load PDF attachments.</div>'
+      : '<div class="spec-media-empty">No PDF attachments.</div>';
     return;
   }
   const { data: signed } = await db.storage.from('media').createSignedUrls(media.map(m => m.storage_path), 3600);
   if (!mediaEl.isConnected || specsState.currentId !== id) return;
   const urls = new Map((signed || []).map(item => [item.path, item.signedUrl]));
+  const photos = media.filter(file => file.media_type !== 'application/pdf');
+  const pdfs = media.filter(file => file.media_type === 'application/pdf');
+  const pdfList = document.createElement('ul');
+  pdfList.className = 'spec-pdf-list';
+  for (const pdf of pdfs) {
+    const item = document.createElement('li');
+    const url = urls.get(pdf.storage_path);
+    if (url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = pdf.filename;
+      item.appendChild(link);
+    } else {
+      item.textContent = `${pdf.filename} (unavailable)`;
+    }
+    pdfList.appendChild(item);
+  }
+  if (pdfs.length) pdfEl.replaceChildren(pdfList);
+  else pdfEl.innerHTML = '<div class="spec-media-empty">No PDF attachments.</div>';
+
   const grid = document.createElement('div');
   grid.className = 'spec-media-grid';
-  for (const photo of media) {
+  for (const photo of photos) {
     const url = urls.get(photo.storage_path);
     if (!url) continue;
     const img = document.createElement('img');
@@ -2327,7 +2371,9 @@ async function specsLoadMedia(id) {
     grid.appendChild(img);
   }
   mediaEl.replaceChildren(grid);
-  if (!grid.childElementCount) mediaEl.innerHTML = '<div class="spec-media-empty">Could not load photo previews.</div>';
+  if (!grid.childElementCount) mediaEl.innerHTML = photos.length
+    ? '<div class="spec-media-empty">Could not load photo previews.</div>'
+    : '<div class="spec-media-empty">No photos.</div>';
 }
 
 async function specsLoadMediaAndCustody(id) {
