@@ -717,7 +717,7 @@
       <!-- CATALOG (browse / search / edit all specimens) -->
       <div class="subtab-view active" id="subtab-browse">
         <div class="specs-filterbar">
-          <input class="specs-search" id="specs-search" placeholder="Search catalog #, taxon, element…" oninput="specsDebouncedSearch()">
+          <input class="specs-search" id="specs-search" aria-label="Search current or previous catalog numbers, taxon, or element" placeholder="Search catalog numbers, taxon, element…" oninput="specsDebouncedSearch()">
           <select id="specs-f-site"       onchange="specsLoad()"><option value="">All sites</option></select>
           <select id="specs-f-formation"  onchange="specsLoad()"><option value="">All formations</option></select>
           <select id="specs-f-taxon"      onchange="specsLoad()"><option value="">All taxa</option></select>
@@ -1928,13 +1928,19 @@ function specsBuildQuery(forCount) {
   const form = document.getElementById('specs-f-formation').value;
   const taxon = document.getElementById('specs-f-taxon').value;
   const coll = document.getElementById('specs-f-collection').value;
-  const search = (document.getElementById('specs-search').value || '').replace(/[,()*%"]/g, '').trim();
+  const search = document.getElementById('specs-search').value.replaceAll('*', '').trim();
   if (site) q = q.eq('location_id', site);
   if (form) q = q.eq('formation', form);
   if (taxon) q = q.eq('scientific_name', taxon);
   if (coll) q = q.eq('collection_code', coll);
   if (document.getElementById('specs-f-needscat').checked) q = q.or('genus.is.null,collection_code.eq.FIELD');
-  if (search) q = q.or(`"catalogNumber".ilike.*${search}*,scientific_name.ilike.*${search}*,verbatim_element.ilike.*${search}*,genus.ilike.*${search}*`);
+  if (search) {
+    // Quote the value for PostgREST and match SQL wildcard characters literally.
+    const literal = search.replace(/[\\%_]/g, char => '\\' + char);
+    const pattern = JSON.stringify('%' + literal + '%');
+    const fields = ['"catalogNumber"', 'other_catalog_numbers', 'scientific_name', 'verbatim_element', 'genus'];
+    q = q.or(fields.map(field => field + '.ilike.' + pattern).join(','));
+  }
   return q.order('created_at', { ascending: false });
 }
 
