@@ -2126,9 +2126,8 @@ function renderSpecDetail(occ) {
   const sections = SPEC_SECTIONS.map(sec => {
     let fields = sec.fields.map(f => specFieldHtml(f[0], f[1], f[2], f[3])).join('');
     if (sec.arrays) {
-      fields += '<div class="spec-fg full"><small id="spec-list-hint">Separate entries with commas.</small></div>';
       fields += sec.arrays.map(([col, label]) =>
-        `<div class="spec-fg full"><label for="sd2-${col}">${label}</label><input id="sd2-${col}" aria-describedby="spec-list-hint"></div>`
+        `<div class="spec-fg full"><label for="sd2-${col}">${label}</label><input id="sd2-${col}"></div>`
       ).join('');
     }
     if (sec.title.startsWith('Identification')) {
