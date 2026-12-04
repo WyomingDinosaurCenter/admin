@@ -429,6 +429,8 @@
   .spec-fg textarea { min-height: 52px; resize: vertical; }
   .spec-fg .spec-checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .spec-checkbox input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .spec-radial-point { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+  .spec-radial-point input { min-width: 0; width: 100%; }
 
   /* Side column: media + custody */
   .spec-side h4 { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin: 4px 0 8px; }
@@ -2028,9 +2030,11 @@ async function specsNew() {
 }
 
 // ── Detail view ───────────────────────────────────────────────
+const SPEC_DETAIL_SELECT = '*, locations(site_code,site_name,marker_1_label,marker_2_label)';
+
 async function specsOpen(id) {
   specsState.currentId = id;
-  const { data: occ, error } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', id).single();
+  const { data: occ, error } = await db.from('occurrences').select(SPEC_DETAIL_SELECT).eq('id', id).single();
   if (specsState.currentId !== id) return;
   if (error || !occ) { showToast('Could not load specimen', true); return; }
   document.getElementById('specs-browse-wrap').style.display = 'none';
@@ -2119,6 +2123,26 @@ function specsAutofillTaxonomy(cascade) {
   showToast(g ? `Taxonomy filled from ${genus}` : `Genus “${genus}” not in reference — filled name only`);
 }
 
+function specRadialFields(occ) {
+  const stored = occ.radial_measurements;
+  const points = Array.isArray(stored) ? Object.fromEntries(stored.map(point => [point.label, point])) : (stored || {});
+  const labels = ['A', 'B', 'C', 'D'];
+  const onePoint = /-(?:F|T|MS)\d{2}-\d+$/i.test(occ.catalogNumber || '') && !labels.slice(1).some(label => points[label]);
+  const markerLabels = [occ.locations?.marker_1_label || 'Marker 1', occ.locations?.marker_2_label || 'Marker 2'];
+  return '<div class="spec-fg full"><strong>Radial Mapping</strong></div>' + labels.slice(0, onePoint ? 1 : labels.length).map(point =>
+    `<fieldset class="spec-radial-point" data-point="${point}">
+      <legend>Point ${point}</legend>
+      ${markerLabels.map((marker, index) => {
+        const id = `spec-radial-${point}-${index + 1}`;
+        const label = marker.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+        const distance = points[point]?.[`m${index + 1}`];
+        const value = distance != null && distance !== '' && Number.isFinite(Number(distance)) ? Number(distance) : '';
+        return `<div class="spec-fg"><label for="${id}">${label} (cm)</label><input type="number" step="any" id="${id}" value="${value}"></div>`;
+      }).join('')}
+    </fieldset>`
+  ).join('');
+}
+
 function renderSpecDetail(occ) {
   const { code, category } = specsSpeciesInfo(occ.scientific_name);
   const valuationSection = currentRole === 'admin' ? `<details class="spec-section" open>
@@ -2140,6 +2164,7 @@ function renderSpecDetail(occ) {
     if (sec.title.startsWith('Identification')) {
       fields = `<div class="spec-fg full"><button class="btn btn-ghost btn-sm" type="button" onclick="specsAutofillTaxonomy(true)">↻ Auto-fill hierarchy from scientific name</button></div>` + fields;
     }
+    if (sec.title === 'Measurements') fields += specRadialFields(occ);
     return (sec.title === 'Event & Collectors' ? valuationSection : '') + `<details class="spec-section"${sec.open ? ' open' : ''}><summary>${sec.title}</summary><div class="spec-fields">${fields}</div></details>`;
   }).join('');
 
@@ -2229,6 +2254,21 @@ function renderSpecDetail(occ) {
 
 async function specsSave() {
   const payload = {};
+  const radialInputs = Array.from(document.querySelectorAll('#specs-detail .spec-radial-point input'));
+  const invalidDistance = radialInputs.find(input => !input.validity.valid);
+  if (invalidDistance) {
+    invalidDistance.closest('details').open = true;
+    invalidDistance.reportValidity();
+    return;
+  }
+  if (radialInputs.some(input => input.value !== input.defaultValue)) {
+    const points = Array.from(document.querySelectorAll('#specs-detail .spec-radial-point'), point => {
+      const [first, second] = point.querySelectorAll('input');
+      return { label: point.dataset.point, m1: first.value === '' ? null : first.valueAsNumber, m2: second.value === '' ? null : second.valueAsNumber };
+    }).filter(point => point.m1 !== null || point.m2 !== null);
+    payload.radial_measurements = points.length ? points : null;
+    payload.radial_point_count = points.length || null;
+  }
   SPEC_SECTIONS.forEach(sec => {
     (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`); if (!elx) return;
@@ -2249,7 +2289,7 @@ async function specsSave() {
   if (error) { showToast(error.message, true); return; }
   showToast('Specimen saved');
   // refresh header/tiles
-  const { data: occ } = await db.from('occurrences').select('*, locations(site_code,site_name)').eq('id', specsState.currentId).single();
+  const { data: occ } = await db.from('occurrences').select(SPEC_DETAIL_SELECT).eq('id', specsState.currentId).single();
   if (occ) renderSpecDetail(occ), specsLoadMediaAndCustody(specsState.currentId);
 }
 
