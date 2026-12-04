@@ -1825,7 +1825,8 @@ const CUSTODY_TYPES = ['collected','field_jacketed','transferred_to_lab','in_pre
 // Detail form layout. Each field: [column, label, type, options?]
 const SPEC_SECTIONS = [
   { title: 'Cataloging', open: true, fields: [
-    ['catalogNumber','Catalog number','text'], ['collection_code','Stage','select',['FIELD','PREP','CATALOG']],
+    ['catalogNumber','Catalog number','text'], ['other_catalog_numbers','Previous Catalog Number(s)','textarea'],
+    ['collection_code','Stage','select',['FIELD','PREP','CATALOG']],
     ['type_status','Type status','select',['','holotype','paratype','lectotype','neotype','syntype','referred specimen']],
     ['institution_code','Institution','text'], ['basis_of_record','Basis of record','text'], ['occurrence_id','Occurrence ID (external)','text']
   ]},
@@ -2093,7 +2094,7 @@ function specFieldHtml(col, label, type, options) {
     const opts = options.map(o => `<option value="${o}">${o || '—'}</option>`).join('');
     return `<div class="spec-fg"><label>${label}</label><select id="${id}">${opts}</select></div>`;
   }
-  if (type === 'textarea') return `<div class="spec-fg full"><label>${label}</label><textarea id="${id}"></textarea></div>`;
+  if (type === 'textarea') return `<div class="spec-fg full"><label for="${id}">${label}</label><textarea id="${id}"></textarea></div>`;
   const t = type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text');
   // Changing the scientific name re-derives the taxonomy hierarchy.
   const extra = col === 'scientific_name' ? ' onchange="specsAutofillTaxonomy(true)"' : '';
