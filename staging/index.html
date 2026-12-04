@@ -1844,12 +1844,11 @@ const SPEC_SECTIONS = [
     ['provenance_remarks','Provenance notes (original locality, prior history)','textarea']
   ]},
   { title: 'Geological Context', fields: [
-    ['formation','Formation','text'], ['member','Member','text'], ['bed','Bed','text'],
-    ['earliest_period_or_lowest_system','Earliest period','text'], ['earliest_epoch_or_lowest_series','Earliest epoch','text'],
-    ['lowest_biostratigraphic_zone','Biostratigraphic zone','text'], ['lithologic_description','Lithologic description','textarea']
+    ['formation','Formation','text'], ['earliest_epoch_or_lowest_series','Earliest epoch','text'],
+    ['lithologic_description','Lithologic description','textarea']
   ]},
   { title: 'Element & Condition', fields: [
-    ['verbatim_element','Element','text'], ['element_side','Side','text'], ['element_remarks','Element remarks','text'],
+    ['verbatim_element','Element','text'], ['element_remarks','Element remarks','text'],
     ['in_situ','In situ','text'], ['approx_position_known','Approx. position known','text'],
     ['bone_missing_pct','% bone missing','text'], ['pre_depositional_pct','% pre-depositional','text']
   ]},
@@ -2111,12 +2110,6 @@ function specsAutofillTaxonomy(cascade) {
     const el = document.getElementById(`sd2-${col}`); if (!el) return;
     if (cascade || !el.value) el.value = (val === null || val === undefined) ? '' : val;
   });
-  // Period from epoch (e.g. "Late Jurassic" → "Jurassic")
-  const ep = document.getElementById('sd2-earliest_epoch_or_lowest_series');
-  const per = document.getElementById('sd2-earliest_period_or_lowest_system');
-  if (ep && per && ep.value && (cascade || !per.value)) {
-    const w = ep.value.trim().split(/\s+/); per.value = w[w.length - 1];
-  }
   showToast(g ? `Taxonomy filled from ${genus}` : `Genus “${genus}” not in reference — filled name only`);
 }
 
