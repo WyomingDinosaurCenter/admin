@@ -2194,7 +2194,7 @@ function renderSpecDetail(occ) {
       <div class="spec-cols">
         <div class="spec-main">${sections}</div>
         <div class="spec-side">
-          <h4>Photos</h4>
+          <h4>Photos &amp; Attachments</h4>
           ${canUploadSpecimenMedia() ? `
             <div class="spec-upload-actions">
               <div class="spec-photo-upload">
@@ -2215,8 +2215,7 @@ function renderSpecDetail(occ) {
               </div>
             </div>` : ''}
           <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
-          <h4>PDF attachments</h4>
-          <div id="spec-pdfs"><div class="spec-media-empty">Loading…</div></div>
+          <div id="spec-pdfs"></div>
           <div class="spec-temp-storage">
             <h4><label for="sd2-temp_storage_location">Temporary Storage</label></h4>
             <div class="spec-fg"><input id="sd2-temp_storage_location" type="text"></div>
@@ -2461,10 +2460,9 @@ async function specsLoadMedia(id) {
     .order('sequence_number').order('created_at').order('id');
   if (!mediaEl.isConnected || specsState.currentId !== id) return;
   if (error || !media?.length) {
-    mediaEl.innerHTML = error ? '<div class="spec-media-empty">Could not load photos.</div>'
-      : '<div class="spec-media-empty">No photos.</div>';
-    pdfEl.innerHTML = error ? '<div class="spec-media-empty">Could not load PDF attachments.</div>'
-      : '<div class="spec-media-empty">No PDF attachments.</div>';
+    mediaEl.innerHTML = error ? '<div class="spec-media-empty">Could not load photos or attachments.</div>'
+      : '<div class="spec-media-empty">No photos or attachments.</div>';
+    pdfEl.replaceChildren();
     return;
   }
   const { data: signed } = await db.storage.from('media').createSignedUrls(media.map(m => m.storage_path), 3600);
@@ -2490,7 +2488,7 @@ async function specsLoadMedia(id) {
     pdfList.appendChild(item);
   }
   if (pdfs.length) pdfEl.replaceChildren(pdfList);
-  else pdfEl.innerHTML = '<div class="spec-media-empty">No PDF attachments.</div>';
+  else pdfEl.replaceChildren();
 
   const grid = document.createElement('div');
   grid.className = 'spec-media-grid';
@@ -2520,10 +2518,9 @@ async function specsLoadMedia(id) {
     }
     grid.appendChild(item);
   }
-  mediaEl.replaceChildren(grid);
-  if (!grid.childElementCount) mediaEl.innerHTML = photos.length
-    ? '<div class="spec-media-empty">Could not load photo previews.</div>'
-    : '<div class="spec-media-empty">No photos.</div>';
+  if (grid.childElementCount) mediaEl.replaceChildren(grid);
+  else if (photos.length) mediaEl.innerHTML = '<div class="spec-media-empty">Could not load photo previews.</div>';
+  else mediaEl.replaceChildren();
 }
 
 async function specsLoadMediaAndCustody(id) {
