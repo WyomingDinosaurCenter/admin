@@ -427,6 +427,8 @@
   .spec-fg input, .spec-fg select, .spec-fg textarea { padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; font-size: .84rem; background: var(--surface); color: var(--text); outline: none; font-family: inherit; }
   .spec-fg input:focus, .spec-fg select:focus, .spec-fg textarea:focus { border-color: var(--gold); }
   .spec-fg textarea { min-height: 52px; resize: vertical; }
+  .spec-fg .spec-checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .spec-checkbox input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
   /* Side column: media + custody */
   .spec-side h4 { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); margin: 4px 0 8px; }
@@ -1860,8 +1862,10 @@ const SPEC_SECTIONS = [
     ['max_length_cm','Max length (cm)','number'], ['mid_width_cm','Mid width (cm)','number']
   ]},
   { title: 'Removal & Handling', fields: [
-    ['date_collected','Date collected','date'], ['collected_by','Collected by','text'], ['removal_method','Removal method','text'],
-    ['temp_storage_location','Temporary storage','text'], ['collection_date','Facility intake date','date'], ['staff_signature','Staff signature','text']
+    ['date_collected','Date collected','date'], ['collected_by','Collected by','text'],
+    ['partially_removed','Partially Removed','checkbox'], ['removal_method','Removal method','text'],
+    ['temp_storage_location','Temporary storage','text'], ['collection_date','Permanent Collections Intake Date','date'],
+    ['staff_signature','Staff signature','text']
   ]},
   { title: 'Occurrence Notes', fields: [
     ['occurrence_remarks','Occurrence remarks','textarea'], ['associated_occurrences','Associated occurrences','text']
@@ -2078,6 +2082,9 @@ function confirmSpecimenDelete(occ, button) {
 
 function specFieldHtml(col, label, type, options) {
   const id = `sd2-${col}`;
+  if (type === 'checkbox') {
+    return `<div class="spec-fg full"><label class="spec-checkbox"><input type="checkbox" id="${id}"> ${label}</label></div>`;
+  }
   if (type === 'select') {
     const opts = options.map(o => `<option value="${o}">${o || '—'}</option>`).join('');
     return `<div class="spec-fg"><label>${label}</label><select id="${id}">${opts}</select></div>`;
@@ -2205,12 +2212,13 @@ function renderSpecDetail(occ) {
 
   // populate field values
   SPEC_SECTIONS.forEach(sec => {
-    (sec.fields || []).forEach(([col]) => {
+    (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`);
       if (!elx) return;
-      let v = occ[col];
-      if (col === 'eventDate' || col === 'date_collected' || col === 'collection_date' || col === 'date_mapped' || col === 'physical_map_date' || col === 'acquisition_date') v = v ? String(v).slice(0,10) : '';
-      elx.value = (v === null || v === undefined) ? '' : v;
+      const value = occ[col];
+      if (type === 'checkbox') elx.checked = value === true;
+      else if (type === 'date') elx.value = value ? String(value).slice(0, 10) : '';
+      else elx.value = value ?? '';
     });
     (sec.arrays || []).forEach(([col]) => {
       const elx = document.getElementById(`sd2-${col}`);
@@ -2225,7 +2233,8 @@ async function specsSave() {
     (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`); if (!elx) return;
       let v = elx.value;
-      if (type === 'number') { v = v === '' ? null : parseFloat(v); }
+      if (type === 'checkbox') { v = elx.checked; }
+      else if (type === 'number') { v = v === '' ? null : parseFloat(v); }
       else { v = (typeof v === 'string' ? v.trim() : v); if (v === '') v = null; }
       if (v === null && NOT_NULL_COLS.includes(col)) return; // don't null a required column
       payload[col] = v;
