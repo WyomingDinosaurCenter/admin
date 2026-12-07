@@ -720,10 +720,6 @@
       <div class="subtab-view active" id="subtab-browse">
         <div class="specs-filterbar">
           <input class="specs-search" id="specs-search" aria-label="Search current or previous catalog numbers, taxon, or element" placeholder="Search catalog numbers, taxon, element…" oninput="specsDebouncedSearch()">
-          <select id="specs-sort" aria-label="Sort specimens by recorded date" onchange="specsLoad()">
-            <option value="newest">Recorded date: Newest first</option>
-            <option value="oldest">Recorded date: Oldest first</option>
-          </select>
           <select id="specs-f-site"       onchange="specsLoad()"><option value="">All sites</option></select>
           <select id="specs-f-formation"  onchange="specsLoad()"><option value="">All formations</option></select>
           <select id="specs-f-taxon"      onchange="specsLoad()"><option value="">All taxa</option></select>
@@ -1947,7 +1943,7 @@ function specsBuildQuery() {
     const fields = ['"catalogNumber"', 'other_catalog_numbers', 'scientific_name', 'verbatim_element', 'genus'];
     q = q.or(fields.map(field => field + '.ilike.' + pattern).join(','));
   }
-  return q.order('eventDate', { ascending: document.getElementById('specs-sort').value === 'oldest', nullsFirst: false })
+  return q.order('catalog_specimen_type_order')
     .order('catalog_natural_sort', { nullsFirst: false })
     .order('id');
 }
