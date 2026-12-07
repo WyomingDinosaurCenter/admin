@@ -2152,7 +2152,7 @@ function specRadialFields(occ) {
   const stored = occ.radial_measurements;
   const points = Array.isArray(stored) ? Object.fromEntries(stored.map(point => [point.label, point])) : (stored || {});
   const labels = ['A', 'B', 'C', 'D'];
-  const onePoint = /-(?:F|T|MS)\d{2}-\d+$/i.test(occ.catalogNumber || '') && !labels.slice(1).some(label => points[label]);
+  const onePoint = /-(?:F|T|MS)(?:\d{2}|\d{4})-\d+$/i.test(occ.catalogNumber || '') && !labels.slice(1).some(label => points[label]);
   const markerLabels = [occ.locations?.marker_1_label || 'Marker 1', occ.locations?.marker_2_label || 'Marker 2'];
   return '<div class="spec-fg full"><strong>Radial Mapping</strong></div>' + labels.slice(0, onePoint ? 1 : labels.length).map(point =>
     `<fieldset class="spec-radial-point" data-point="${point}">
