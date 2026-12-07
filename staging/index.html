@@ -720,6 +720,10 @@
       <div class="subtab-view active" id="subtab-browse">
         <div class="specs-filterbar">
           <input class="specs-search" id="specs-search" aria-label="Search current or previous catalog numbers, taxon, or element" placeholder="Search catalog numbers, taxon, element…" oninput="specsDebouncedSearch()">
+          <select id="specs-sort" aria-label="Sort specimens by recorded date" onchange="specsLoad()">
+            <option value="newest">Recorded date: Newest first</option>
+            <option value="oldest">Recorded date: Oldest first</option>
+          </select>
           <select id="specs-f-site"       onchange="specsLoad()"><option value="">All sites</option></select>
           <select id="specs-f-formation"  onchange="specsLoad()"><option value="">All formations</option></select>
           <select id="specs-f-taxon"      onchange="specsLoad()"><option value="">All taxa</option></select>
@@ -1924,7 +1928,7 @@ async function specsInit() {
 
 const SPEC_SELECT = 'id,"catalogNumber",scientific_name,genus,type_status,verbatim_element,"eventDate",collection_code,sync_status,location_id,formation,locations(site_code,site_name)';
 
-function specsBuildQuery(forCount) {
+function specsBuildQuery() {
   let q = db.from('occurrences').select(SPEC_SELECT);
   const site = document.getElementById('specs-f-site').value;
   const form = document.getElementById('specs-f-formation').value;
@@ -1943,14 +1947,21 @@ function specsBuildQuery(forCount) {
     const fields = ['"catalogNumber"', 'other_catalog_numbers', 'scientific_name', 'verbatim_element', 'genus'];
     q = q.or(fields.map(field => field + '.ilike.' + pattern).join(','));
   }
-  return q.order('created_at', { ascending: false });
+  return q.order('eventDate', { ascending: document.getElementById('specs-sort').value === 'oldest', nullsFirst: false })
+    .order('catalog_natural_sort', { nullsFirst: false })
+    .order('id');
 }
 
+let specimensRequest = 0;
+
 async function specsLoad() {
+  clearTimeout(specsState.searchTimer);
+  const request = ++specimensRequest;
   specsState.offset = 0; specsState.allLoaded = false;
   const container = document.getElementById('specs-list');
   container.innerHTML = '<div class="spec-empty">Loading…</div>';
   const { data, error } = await specsBuildQuery().range(0, SPEC_PAGE - 1);
+  if (request !== specimensRequest) return;
   if (error) { container.innerHTML = `<div class="spec-empty" style="color:var(--danger)">${error.message}</div>`; return; }
   specsState.offset = (data || []).length;
   specsState.allLoaded = (data || []).length < SPEC_PAGE;
@@ -1958,8 +1969,10 @@ async function specsLoad() {
 }
 
 async function specsLoadMore() {
+  const request = ++specimensRequest;
   const container = document.getElementById('specs-list');
   const { data } = await specsBuildQuery().range(specsState.offset, specsState.offset + SPEC_PAGE - 1);
+  if (request !== specimensRequest) return;
   specsState.offset += (data || []).length;
   specsState.allLoaded = (data || []).length < SPEC_PAGE;
   renderSpecTable(container, data || [], true);
@@ -1967,6 +1980,7 @@ async function specsLoadMore() {
 
 function specsDebouncedSearch() {
   clearTimeout(specsState.searchTimer);
+  specimensRequest++;
   specsState.searchTimer = setTimeout(() => specsLoad(), 300);
 }
 
