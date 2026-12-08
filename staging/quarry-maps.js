@@ -19,6 +19,7 @@ function quarryType(record) {
 }
 
 function quarryShape(record) {
+  if (record.quarry_map_evidence?.outline) return record.quarry_map_evidence.outline;
   const type = quarryType(record);
   const element = record.verbatim_element || '';
   return quarryShapes[type === 'Bone' && /\brib\b/i.test(element) ? 'Rib'
@@ -52,6 +53,11 @@ function quarryPoints(record, baseline) {
   return quarryRadials(record).map(point => quarryIntersection(point, baseline)).filter(Boolean);
 }
 
+function quarryRecordedSide(record, baseline) {
+  const evidence = record.quarry_map_evidence;
+  return evidence?.baseline_cm === baseline && ['east', 'west'].includes(evidence.side) ? evidence.side : '';
+}
+
 function quarrySvg(tag, attrs, label) {
   const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
@@ -77,7 +83,7 @@ async function loadQuarryMap() {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await db.from('occurrences')
-      .select('id,catalogNumber,verbatim_element,date_collected,partially_removed,radial_measurements,orientation_degrees,plunge_degrees,max_length_cm,mid_width_cm')
+      .select('id,catalogNumber,verbatim_element,date_collected,partially_removed,radial_measurements,orientation_degrees,plunge_degrees,max_length_cm,mid_width_cm,quarry_map_evidence')
       .eq('location_id', site.id).gte('date_collected', '2026-01-01').lt('date_collected', '2027-01-01')
       .order('id').range(offset, offset + pageSize - 1);
     if (request !== quarry.loadRequest) return;
@@ -97,15 +103,17 @@ async function loadQuarryMap() {
 function renderQuarryMap() {
   const baseline = quarryElement('baseline').valueAsNumber;
   const siteSide = quarryElement('side').value;
-  const rendered = quarry.records.map(record => ({ record, points: quarryPoints(record, baseline) }));
+  const rendered = quarry.records.map(record => ({
+    record, points: quarryPoints(record, baseline),
+    side: quarry.sides.get(record.id) || quarryRecordedSide(record, baseline) || siteSide
+  }));
   const located = rendered.filter(item => item.points.length);
   const leftOut = rendered.length - located.length;
-  const unknown = located.filter(({ record, points }) =>
-    !quarry.sides.get(record.id) && !siteSide && points.some(point => point.x > 0)).length;
+  const unknown = located.filter(({ side, points }) => !side && points.some(point => point.x > 0)).length;
   quarryElement('status').textContent = rendered.length + ' specimens with a 2026 collection date · ' +
     (located.length - unknown) + ' placed · ' + unknown + ' with mirrored candidates · ' + leftOut + ' unplaced';
   const plate = quarryElement('plate');
-  renderQuarryInventory(rendered, siteSide);
+  renderQuarryInventory(rendered);
   if (!(baseline > 0)) {
     const message = document.createElement('p');
     message.textContent = 'Enter the measured North–South stake distance to calculate radial positions.';
@@ -113,8 +121,7 @@ function renderQuarryMap() {
     return;
   }
 
-  const projections = located.flatMap(({ record, points }) => {
-    const side = quarry.sides.get(record.id) || siteSide;
+  const projections = located.flatMap(({ record, points, side }) => {
     const signs = side === 'west' ? [-1] : side === 'east' || points.every(point => point.x === 0) ? [1] : [-1, 1];
     return signs.map(sign => ({ record, ambiguous: signs.length > 1,
       points: points.map(point => ({ ...point, x: point.x * sign })) }));
@@ -184,11 +191,11 @@ function renderQuarryMap() {
   plate.replaceChildren(svg);
 }
 
-function renderQuarryInventory(rendered, siteSide) {
+function renderQuarryInventory(rendered) {
   const list = quarryElement('inventory');
   const search = quarryElement('search').value.trim().toLowerCase();
   const rows = rendered.filter(({ record }) => !search || (record.catalogNumber || '').toLowerCase().includes(search));
-  list.replaceChildren(...rows.map(({ record, points }) => {
+  list.replaceChildren(...rows.map(({ record, points, side }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'quarry-specimen';
@@ -196,7 +203,6 @@ function renderQuarryInventory(rendered, siteSide) {
     const icon = quarrySvg('svg', { viewBox: '-55 -55 110 110', 'aria-hidden': 'true' });
     icon.append(quarrySvg('path', { d: quarryShape(record), fill: '#d9c5a3', stroke: '#493927', 'stroke-width': 5 }));
     const summary = document.createElement('span');
-    const side = quarry.sides.get(record.id) || siteSide;
     summary.textContent = (record.catalogNumber || 'Unnumbered') + ' · ' + quarryType(record) +
       ' · ' + (!points.length ? 'Unplaced' : side || points.every(point => point.x === 0) ? 'Placed' : 'Two sides');
     button.append(icon, summary);
@@ -221,7 +227,7 @@ async function showQuarrySpecimen(id) {
   ].map(([label, value, unit]) => label + ' ' + (value == null ? '—' : value + unit)).join(' · '));
   const side = document.createElement('select');
   side.setAttribute('aria-label', 'Side of stake line for ' + title.textContent);
-  for (const [value, label] of [['', 'Use map setting'], ['east', 'East of stakes'], ['west', 'West of stakes']]) side.add(new Option(label, value));
+  for (const [value, label] of [['', 'Use evidence or map setting'], ['east', 'East of stakes'], ['west', 'West of stakes']]) side.add(new Option(label, value));
   side.value = quarry.sides.get(id) || '';
   side.addEventListener('change', () => {
     quarry.sides.set(id, side.value);
@@ -230,6 +236,9 @@ async function showQuarrySpecimen(id) {
   const media = document.createElement('div');
   media.className = 'quarry-media';
   const baseline = quarryElement('baseline').valueAsNumber;
+  const evidence = record.quarry_map_evidence;
+  const sources = [paragraph('Outline: ' + (evidence?.outline_source || 'Schematic based on the specimen form and element.'))];
+  if (quarryRecordedSide(record, baseline)) sources.push(paragraph('Placement: ' + evidence.side_source));
   const points = quarryRadials(record).map(point => {
     const missing = quarryNumber(point.m1) == null || quarryNumber(point.m2) == null;
     const warning = missing ? ' · Distance missing'
@@ -238,7 +247,7 @@ async function showQuarrySpecimen(id) {
       ' / South ' + (point.m2 ?? '—') + ' cm' + warning);
   });
   detail.replaceChildren(title, paragraph([quarryType(record), record.verbatim_element, record.date_collected,
-    record.partially_removed ? 'Partially removed' : ''].filter(Boolean).join(' · ')), measures, ...points, side, media);
+    record.partially_removed ? 'Partially removed' : ''].filter(Boolean).join(' · ')), measures, ...points, side, ...sources, media);
   media.textContent = 'Loading specimen photos…';
   const { data, error } = await db.from('media').select('filename,storage_path,media_type').eq('occurrence_id', id).order('sequence_number');
   if (request !== quarry.photoRequest) return;
