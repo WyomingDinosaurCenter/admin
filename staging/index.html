@@ -806,7 +806,7 @@
       <div class="quarry-layout">
         <div>
           <div class="quarry-plate" id="quarry-plate" tabindex="0" role="region" aria-label="Scrollable quarry map"></div>
-          <p class="quarry-note">True north points right, and the meter axes follow true north and true east. The stake line is drawn at its surveyed bearing of 017° true from the South stake to the North stake. Dashed outlines mark assumed east placements.</p>
+          <p class="quarry-note">The bearing from the South stake to the North stake is 017° true. The meter axes run along and perpendicular to the stake line. Dashed outlines mark assumed east placements. West-side and unplaced records are in the specimen list.</p>
         </div>
         <aside class="quarry-sidebar">
           <section id="quarry-detail" aria-label="Selected specimen"></section>
@@ -3331,6 +3331,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
-<script src="quarry-maps.js?v=6029e8f"></script>
+<script src="quarry-maps.js?v=stake-line-1"></script>
 </body>
 </html>
