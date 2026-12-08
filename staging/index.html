@@ -567,13 +567,15 @@
   #admin-splash .s-sub { font-size: .85rem; color: var(--text-dim); }
   #admin-splash.hide { opacity: 0; pointer-events: none; }
 .quarry-page { max-width: 1500px; margin: auto; padding: 22px; }
-.quarry-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 10px; }
+.quarry-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0 10px; }
 .quarry-controls label, .quarry-search { display: grid; gap: 4px; }
 .quarry-controls input, .quarry-controls select, .quarry-search input { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .quarry-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 18px; margin-top: 14px; align-items: start; }
-.quarry-plate { background: #fff; color: #252525; border: 1px solid #aaa; border-radius: 8px; min-height: 280px; overflow: auto; }
+.quarry-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.quarry-zoom output { min-width: 4ch; text-align: right; }
+.quarry-plate { background: #fff; color: #252525; border: 1px solid #aaa; border-radius: 8px; min-height: 220px; max-height: 72vh; overflow: auto; }
 .quarry-plate p { padding: 24px; max-width: 62ch; }
-.quarry-plate svg { display: block; width: 100%; min-width: 590px; }
+.quarry-plate svg { display: block; width: var(--quarry-map-width, 100%); }
 .quarry-note { font-size: .82rem; color: var(--text-dim); margin-top: 8px; }
 .quarry-sidebar { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .quarry-sidebar h3 { margin: 8px 0; }
@@ -793,11 +795,17 @@
         <label>North–South stake distance (cm)
           <input id="quarry-baseline" type="number" min="0.01" step="any" inputmode="decimal" value="605">
         </label>
+        <div class="quarry-zoom" role="group" aria-label="Map zoom">
+          <button type="button" id="quarry-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out" aria-controls="quarry-plate" disabled>−</button>
+          <button type="button" id="quarry-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in" aria-controls="quarry-plate" disabled>+</button>
+          <button type="button" id="quarry-zoom-fit" class="btn btn-ghost btn-sm" aria-controls="quarry-plate" disabled>Fit map</button>
+          <output id="quarry-zoom-level" aria-label="Zoom level">100%</output>
+        </div>
       </div>
       <p id="quarry-status" role="status"></p>
       <div class="quarry-layout">
         <div>
-          <div class="quarry-plate" id="quarry-plate"></div>
+          <div class="quarry-plate" id="quarry-plate" tabindex="0" role="region" aria-label="Scrollable quarry map"></div>
           <p class="quarry-note">True north points right, and the meter axes follow true north and true east. The stake line is drawn at its surveyed bearing of 017° true from the South stake to the North stake. Dashed outlines mark assumed east placements.</p>
         </div>
         <aside class="quarry-sidebar">
