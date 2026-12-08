@@ -128,9 +128,9 @@ function renderQuarryMap() {
   const north = Math.min(...allPoints.map(point => point.y)), south = Math.max(...allPoints.map(point => point.y));
   const east = Math.max(...allPoints.map(point => point.x));
   const scale = Math.min((right - left - 140) / Math.max(south - north, 1), (stakeY - top - 42) / Math.max(east, 1));
-  const x = distanceSouth => (left + right) / 2 + (distanceSouth - (north + south) / 2) * scale;
+  const x = distanceSouth => (left + right) / 2 - (distanceSouth - (north + south) / 2) * scale;
   const y = distanceEast => stakeY - distanceEast * scale;
-  const svg = quarrySvg('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'group', 'aria-label': 'FS east quarry plate, North points left' });
+  const svg = quarrySvg('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'group', 'aria-label': 'FS east quarry plate, North points right' });
   svg.append(quarrySvg('rect', { x: left, y: top, width: right - left, height: stakeY - top, fill: '#dedede' }),
     quarrySvg('line', { x1: x(0), y1: stakeY, x2: x(baseline), y2: stakeY, stroke: '#252525', 'stroke-width': 3 }));
   for (const [label, distance] of [['North stake', 0], ['South stake', baseline]]) {
@@ -144,8 +144,8 @@ function renderQuarryMap() {
   const ruler = quarrySvg('g', { 'aria-label': 'Numbered meter scales on both axes', stroke: '#252525', 'stroke-width': 1.3 });
   const ticks = quarrySvg('g', { fill: '#252525', 'font-size': 11 });
   ruler.append(quarrySvg('path', { d: 'M' + axisX + ',' + top + ' V' + stakeY + ' M' + left + ',' + axisY + ' H' + right, fill: 'none' }));
-  const firstTick = Math.ceil((left - x(0)) / (barCm * scale)) * barCm;
-  for (let cm = firstTick; x(cm) <= right; cm += barCm) {
+  const firstTick = Math.floor((x(0) - left) / (barCm * scale)) * barCm;
+  for (let cm = firstTick; x(cm) <= right; cm -= barCm) {
     ruler.append(quarrySvg('line', { x1: x(cm), y1: axisY, x2: x(cm), y2: axisY + 6 }));
     const label = cm === 0 ? '0 m' : Math.abs(cm / 100) + (cm < 0 ? ' m N' : ' m S');
     ticks.append(quarrySvg('text', { x: x(cm), y: axisY + 19, 'text-anchor': 'middle' }, label));
@@ -154,7 +154,7 @@ function renderQuarryMap() {
     ruler.append(quarrySvg('line', { x1: axisX - 6, y1: y(cm), x2: axisX, y2: y(cm) }));
     ticks.append(quarrySvg('text', { x: axisX - 10, y: y(cm) + 4, 'text-anchor': 'end' }, cm / 100 + ' m'));
   }
-  svg.append(ruler, ticks, quarrySvg('text', { x: left, y: 30, fill: '#252525', 'font-size': 19, 'font-weight': 'bold' }, '← N'));
+  svg.append(ruler, ticks, quarrySvg('text', { x: right, y: 30, 'text-anchor': 'end', fill: '#252525', 'font-size': 19, 'font-weight': 'bold' }, 'N →'));
 
   const marks = quarrySvg('g', {}), labels = quarrySvg('g', { 'pointer-events': 'none' });
   const labelBoxes = [];
@@ -175,7 +175,7 @@ function renderQuarryMap() {
     const projected = length * Math.abs(Math.cos((plunge || 0) * Math.PI / 180));
     mark.append(quarrySvg('path', {
       d: quarryShape(record),
-      transform: 'translate(' + px + ' ' + py + ') rotate(' + ((rotation || 0) - 90) + ') scale(' +
+      transform: 'translate(' + px + ' ' + py + ') scale(-1 1) rotate(' + ((rotation || 0) - 90) + ') scale(' +
         (scaled ? breadth * scale / 100 : 0.09) + ' ' + (scaled ? Math.max(projected * scale / 100, 0.005) : 0.12) + ')',
       fill: chosen ? '#e3a585' : '#d9c5a3', 'fill-opacity': ambiguous ? 0.35 : 0.85,
       stroke, 'stroke-width': chosen ? 2.4 : 1.2, 'vector-effect': 'non-scaling-stroke',
