@@ -130,19 +130,20 @@ function renderQuarryMap() {
   });
   const allPoints = [{ x: 0, y: 0 }, { x: 0, y: baseline }, ...projections.flatMap(item => item.points)];
   const width = 920, height = 670, margin = 80;
-  const minX = Math.min(...allPoints.map(point => point.x)), maxX = Math.max(...allPoints.map(point => point.x));
-  const minY = Math.min(...allPoints.map(point => point.y)), maxY = Math.max(...allPoints.map(point => point.y));
-  const scale = Math.min((width - 2 * margin) / Math.max(maxX - minX, 1), (height - 2 * margin) / Math.max(maxY - minY, 1));
-  const x = value => width / 2 + (value - (minX + maxX) / 2) * scale;
-  const y = value => height / 2 + (value - (minY + maxY) / 2) * scale;
-  const svg = quarrySvg('svg', { viewBox: '0 0 920 670', role: 'group', 'aria-label': 'FS radial quarry map, North at top' });
-  svg.append(quarrySvg('line', { x1: x(0), y1: y(0), x2: x(0), y2: y(baseline), stroke: '#87714f', 'stroke-dasharray': '5 5' }));
+  const north = Math.min(...allPoints.map(point => point.y)), south = Math.max(...allPoints.map(point => point.y));
+  const west = Math.min(...allPoints.map(point => point.x)), east = Math.max(...allPoints.map(point => point.x));
+  const scale = Math.min((width - 2 * margin) / Math.max(south - north, 1), (height - 2 * margin) / Math.max(east - west, 1));
+  const x = distanceSouth => width / 2 + (distanceSouth - (north + south) / 2) * scale;
+  const y = distanceEast => height - margin - (distanceEast - west) * scale;
+  const stakeY = y(0);
+  const svg = quarrySvg('svg', { viewBox: '0 0 920 670', role: 'group', 'aria-label': 'FS radial quarry map, East at top and North at left' });
+  svg.append(quarrySvg('line', { x1: x(0), y1: stakeY, x2: x(baseline), y2: stakeY, stroke: '#87714f', 'stroke-dasharray': '5 5' }));
   for (const [label, distance] of [['North stake', 0], ['South stake', baseline]]) {
-    svg.append(quarrySvg('circle', { cx: x(0), cy: y(distance), r: 5, fill: '#382e25' }),
-      quarrySvg('text', { x: x(0) + 9, y: y(distance) - 8, fill: '#382e25', 'font-size': 13 }, label));
+    svg.append(quarrySvg('circle', { cx: x(distance), cy: stakeY, r: 5, fill: '#382e25' }),
+      quarrySvg('text', { x: x(distance), y: stakeY + 20, 'text-anchor': 'middle', fill: '#382e25', 'font-size': 13 }, label));
   }
   const barLength = 10 ** Math.floor(Math.log10(105 / scale));
-  svg.append(quarrySvg('text', { x: 27, y: 30, fill: '#382e25', 'font-size': 16 }, '↑ N'),
+  svg.append(quarrySvg('text', { x: 27, y: 30, fill: '#382e25', 'font-size': 16 }, '← N   ↑ E'),
     quarrySvg('line', { x1: 27, y1: 635, x2: 27 + barLength * scale, y2: 635, stroke: '#382e25', 'stroke-width': 3 }),
     quarrySvg('text', { x: 27, y: 654, fill: '#382e25', 'font-size': 12 }, (barLength / 100) + ' m'));
 
@@ -151,7 +152,7 @@ function renderQuarryMap() {
   for (const { record, points, ambiguous } of projections) {
     const chosen = record.id === quarry.selected;
     const anchor = points.find(point => point.label === 'A') || points[0];
-    const px = x(anchor.x), py = y(anchor.y);
+    const px = x(anchor.y), py = y(anchor.x);
     const rotation = quarryNumber(record.orientation_degrees);
     const plunge = quarryNumber(record.plunge_degrees);
     const length = quarryNumber(record.max_length_cm), breadth = quarryNumber(record.mid_width_cm);
@@ -164,15 +165,15 @@ function renderQuarryMap() {
     const projected = length * Math.abs(Math.cos((plunge || 0) * Math.PI / 180));
     mark.append(quarrySvg('path', {
       d: quarryShape(record),
-      transform: 'translate(' + px + ' ' + py + ') rotate(' + (rotation || 0) + ') scale(' +
+      transform: 'translate(' + px + ' ' + py + ') rotate(' + ((rotation || 0) - 90) + ') scale(' +
         (scaled ? breadth * scale / 100 : 0.09) + ' ' + (scaled ? Math.max(projected * scale / 100, 0.005) : 0.12) + ')',
       fill: chosen ? '#e3a585' : '#d9c5a3', 'fill-opacity': ambiguous ? 0.35 : 0.85,
       stroke, 'stroke-width': chosen ? 2.4 : 1.2, 'vector-effect': 'non-scaling-stroke',
       'stroke-dasharray': ambiguous ? '3 2' : 'none'
     }));
     for (const point of points) {
-      mark.append(quarrySvg('circle', { cx: x(point.x), cy: y(point.y), r: 2.2, fill: stroke }));
-      if (chosen) mark.append(quarrySvg('text', { x: x(point.x) + 4, y: y(point.y) - 4, fill: stroke, 'font-size': 10 }, point.label || ''));
+      mark.append(quarrySvg('circle', { cx: x(point.y), cy: y(point.x), r: 2.2, fill: stroke }));
+      if (chosen) mark.append(quarrySvg('text', { x: x(point.y) + 4, y: y(point.x) - 4, fill: stroke, 'font-size': 10 }, point.label || ''));
     }
     const caption = record.catalogNumber || 'Unnumbered';
     let lx = Math.min(px + 7, width - 30 - caption.length * 6.1), ly = py - 6;
