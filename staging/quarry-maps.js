@@ -105,15 +105,16 @@ function renderQuarryMap() {
   const siteSide = quarryElement('side').value;
   const rendered = quarry.records.map(record => ({
     record, points: quarryPoints(record, baseline),
-    side: quarry.sides.get(record.id) || quarryRecordedSide(record, baseline) || siteSide
+    knownSide: quarry.sides.get(record.id) || quarryRecordedSide(record, baseline)
   }));
   const located = rendered.filter(item => item.points.length);
   const leftOut = rendered.length - located.length;
-  const unknown = located.filter(({ side, points }) => !side && points.some(point => point.x > 0)).length;
+  const unknown = located.filter(({ knownSide, points }) => !knownSide && points.some(point => point.x > 0)).length;
+  const uncertain = siteSide ? ' assumed ' + siteSide : ' with mirrored candidates';
   quarryElement('status').textContent = rendered.length + ' specimens with a 2026 collection date · ' +
-    (located.length - unknown) + ' placed · ' + unknown + ' with mirrored candidates · ' + leftOut + ' unplaced';
+    (located.length - unknown) + ' placed · ' + unknown + uncertain + ' · ' + leftOut + ' unplaced';
   const plate = quarryElement('plate');
-  renderQuarryInventory(rendered);
+  renderQuarryInventory(rendered, siteSide);
   if (!(baseline > 0)) {
     const message = document.createElement('p');
     message.textContent = 'Enter the measured North–South stake distance to calculate radial positions.';
@@ -121,9 +122,10 @@ function renderQuarryMap() {
     return;
   }
 
-  const projections = located.flatMap(({ record, points, side }) => {
+  const projections = located.flatMap(({ record, points, knownSide }) => {
+    const side = knownSide || siteSide;
     const signs = side === 'west' ? [-1] : side === 'east' || points.every(point => point.x === 0) ? [1] : [-1, 1];
-    return signs.map(sign => ({ record, ambiguous: signs.length > 1,
+    return signs.map(sign => ({ record, ambiguous: !knownSide && points.some(point => point.x > 0),
       points: points.map(point => ({ ...point, x: point.x * sign })) }));
   });
   const allPoints = [{ x: 0, y: 0 }, { x: 0, y: baseline }, ...projections.flatMap(item => item.points)];
@@ -191,11 +193,11 @@ function renderQuarryMap() {
   plate.replaceChildren(svg);
 }
 
-function renderQuarryInventory(rendered) {
+function renderQuarryInventory(rendered, siteSide) {
   const list = quarryElement('inventory');
   const search = quarryElement('search').value.trim().toLowerCase();
   const rows = rendered.filter(({ record }) => !search || (record.catalogNumber || '').toLowerCase().includes(search));
-  list.replaceChildren(...rows.map(({ record, points, side }) => {
+  list.replaceChildren(...rows.map(({ record, points, knownSide }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'quarry-specimen';
@@ -203,8 +205,9 @@ function renderQuarryInventory(rendered) {
     const icon = quarrySvg('svg', { viewBox: '-55 -55 110 110', 'aria-hidden': 'true' });
     icon.append(quarrySvg('path', { d: quarryShape(record), fill: '#d9c5a3', stroke: '#493927', 'stroke-width': 5 }));
     const summary = document.createElement('span');
-    summary.textContent = (record.catalogNumber || 'Unnumbered') + ' · ' + quarryType(record) +
-      ' · ' + (!points.length ? 'Unplaced' : side || points.every(point => point.x === 0) ? 'Placed' : 'Two sides');
+    const placement = !points.length ? 'Unplaced' : knownSide || points.every(point => point.x === 0) ? 'Placed'
+      : siteSide ? 'Assumed ' + siteSide : 'Two sides';
+    summary.textContent = (record.catalogNumber || 'Unnumbered') + ' · ' + quarryType(record) + ' · ' + placement;
     button.append(icon, summary);
     button.addEventListener('click', () => showQuarrySpecimen(record.id));
     return button;
