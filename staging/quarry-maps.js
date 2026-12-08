@@ -1,6 +1,7 @@
 'use strict';
 
 const quarry = { records: [], selected: null, loadRequest: 0, photoRequest: 0, sides: new Map() };
+const quarryNorthStakeBearing = 17; // True bearing, South stake toward North stake.
 const quarryShapes = {
   Bone: 'M-18,-50 Q0,-46 18,-50 Q43,-60 49,-38 Q52,-23 28,-16 Q15,-10 15,10 Q18,21 38,25 Q56,31 48,45 Q44,56 21,49 Q0,43 -22,50 Q-46,58 -49,41 Q-52,27 -31,19 Q-15,13 -15,-4 Q-16,-17 -33,-21 Q-52,-26 -49,-42 Q-45,-56 -18,-50Z',
   Rib: 'M-48,-43 Q25,-58 43,-18 Q55,11 15,49 L4,45 Q35,8 21,-14 Q7,-37 -45,-31Z',
@@ -130,7 +131,7 @@ function renderQuarryMap() {
   const scale = Math.min((right - left - 140) / Math.max(south - north, 1), (stakeY - top - 42) / Math.max(east, 1));
   const x = distanceSouth => (left + right) / 2 - (distanceSouth - (north + south) / 2) * scale;
   const y = distanceEast => stakeY - distanceEast * scale;
-  const svg = quarrySvg('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'group', 'aria-label': 'FS east quarry plate, North points right' });
+  const svg = quarrySvg('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'group', 'aria-label': 'FS east quarry plate, true north points right and 17 degrees down' });
   svg.append(quarrySvg('rect', { x: left, y: top, width: right - left, height: stakeY - top, fill: '#dedede' }),
     quarrySvg('line', { x1: x(0), y1: stakeY, x2: x(baseline), y2: stakeY, stroke: '#252525', 'stroke-width': 3 }));
   for (const [label, distance] of [['North stake', 0], ['South stake', baseline]]) {
@@ -154,7 +155,11 @@ function renderQuarryMap() {
     ruler.append(quarrySvg('line', { x1: axisX - 6, y1: y(cm), x2: axisX, y2: y(cm) }));
     ticks.append(quarrySvg('text', { x: axisX - 10, y: y(cm) + 4, 'text-anchor': 'end' }, cm / 100 + ' m'));
   }
-  svg.append(ruler, ticks, quarrySvg('text', { x: right, y: 30, 'text-anchor': 'end', fill: '#252525', 'font-size': 19, 'font-weight': 'bold' }, 'N →'));
+  const compassX = right - 62, compassY = 16;
+  const compass = quarrySvg('g', { 'aria-label': 'True north', transform: 'translate(' + compassX + ' ' + compassY + ') rotate(' + quarryNorthStakeBearing + ')' });
+  compass.append(quarrySvg('path', { d: 'M0 0 H42 M35 -5 L42 0 L35 5', fill: 'none', stroke: '#252525', 'stroke-width': 2 }));
+  svg.append(ruler, ticks, compass,
+    quarrySvg('text', { x: compassX - 8, y: compassY + 5, 'text-anchor': 'end', fill: '#252525', 'font-size': 13, 'font-weight': 'bold' }, 'True N'));
 
   const marks = quarrySvg('g', {}), labels = quarrySvg('g', { 'pointer-events': 'none' });
   const labelBoxes = [];
@@ -175,7 +180,7 @@ function renderQuarryMap() {
     const projected = length * Math.abs(Math.cos((plunge || 0) * Math.PI / 180));
     mark.append(quarrySvg('path', {
       d: quarryShape(record),
-      transform: 'translate(' + px + ' ' + py + ') scale(-1 1) rotate(' + ((rotation || 0) - 90) + ') scale(' +
+      transform: 'translate(' + px + ' ' + py + ') scale(-1 1) rotate(' + ((rotation || 0) - quarryNorthStakeBearing - 90) + ') scale(' +
         (scaled ? breadth * scale / 100 : 0.09) + ' ' + (scaled ? Math.max(projected * scale / 100, 0.005) : 0.12) + ')',
       fill: chosen ? '#e3a585' : '#d9c5a3', 'fill-opacity': ambiguous ? 0.35 : 0.85,
       stroke, 'stroke-width': chosen ? 2.4 : 1.2, 'vector-effect': 'non-scaling-stroke',
