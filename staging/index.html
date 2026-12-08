@@ -571,7 +571,7 @@
 .quarry-controls label, .quarry-search { display: grid; gap: 4px; }
 .quarry-controls input, .quarry-controls select, .quarry-search input { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .quarry-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 18px; margin-top: 14px; align-items: start; }
-.quarry-plate { background: #f5edda; color: #382e25; border: 1px solid #b9ab91; border-radius: 8px; min-height: 280px; overflow: auto; }
+.quarry-plate { background: #fff; color: #252525; border: 1px solid #aaa; border-radius: 8px; min-height: 280px; overflow: auto; }
 .quarry-plate p { padding: 24px; max-width: 62ch; }
 .quarry-plate svg { display: block; width: 100%; min-width: 590px; }
 .quarry-note { font-size: .82rem; color: var(--text-dim); margin-top: 8px; }
@@ -793,19 +793,12 @@
         <label>North–South stake distance (cm)
           <input id="quarry-baseline" type="number" min="0.01" step="any" inputmode="decimal" value="500">
         </label>
-        <label>Side of the stake line
-          <select id="quarry-side">
-            <option value="">Unknown · show both candidates</option>
-            <option value="east" selected>Assume east where unknown</option>
-            <option value="west">Assume west where unknown</option>
-          </select>
-        </label>
       </div>
       <p id="quarry-status" role="status"></p>
       <div class="quarry-layout">
         <div>
           <div class="quarry-plate" id="quarry-plate"></div>
-          <p class="quarry-note">The quarry sits uphill, east of the stakes. Dashed outlines show assumed or possible positions. A–D mark recorded radial points. Select a specimen to see its outline and placement sources.</p>
+          <p class="quarry-note">This plate shows the east-side quarry. Dashed outlines mark assumed east placements. West-side and unplaced records are in the specimen list. A–D mark recorded radial points on the selected specimen.</p>
         </div>
         <aside class="quarry-sidebar">
           <section id="quarry-detail" aria-label="Selected specimen"></section>

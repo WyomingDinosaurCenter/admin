@@ -102,19 +102,19 @@ async function loadQuarryMap() {
 
 function renderQuarryMap() {
   const baseline = quarryElement('baseline').valueAsNumber;
-  const siteSide = quarryElement('side').value;
   const rendered = quarry.records.map(record => ({
     record, points: quarryPoints(record, baseline),
     knownSide: quarry.sides.get(record.id) || quarryRecordedSide(record, baseline)
   }));
   const located = rendered.filter(item => item.points.length);
   const leftOut = rendered.length - located.length;
-  const unknown = located.filter(({ knownSide, points }) => !knownSide && points.some(point => point.x > 0)).length;
-  const uncertain = siteSide ? ' assumed ' + siteSide : ' with mirrored candidates';
+  const onPlate = located.filter(({ knownSide }) => knownSide !== 'west');
+  const unknown = onPlate.filter(({ knownSide, points }) => !knownSide && points.some(point => point.x > 0)).length;
   quarryElement('status').textContent = rendered.length + ' specimens with a 2026 collection date · ' +
-    (located.length - unknown) + ' placed · ' + unknown + uncertain + ' · ' + leftOut + ' unplaced';
+    onPlate.length + ' on the east plate (' + unknown + ' assumed) · ' +
+    (located.length - onPlate.length) + ' west-side · ' + leftOut + ' unplaced';
   const plate = quarryElement('plate');
-  renderQuarryInventory(rendered, siteSide);
+  renderQuarryInventory(rendered);
   if (!(baseline > 0)) {
     const message = document.createElement('p');
     message.textContent = 'Enter the measured North–South stake distance to calculate radial positions.';
@@ -122,45 +122,44 @@ function renderQuarryMap() {
     return;
   }
 
-  const projections = located.flatMap(({ record, points, knownSide }) => {
-    const side = knownSide || siteSide;
-    const signs = side === 'west' ? [-1] : side === 'east' || points.every(point => point.x === 0) ? [1] : [-1, 1];
-    return signs.map(sign => ({ record, ambiguous: !knownSide && points.some(point => point.x > 0),
-      points: points.map(point => ({ ...point, x: point.x * sign })) }));
-  });
-  const allPoints = [{ x: 0, y: 0 }, { x: 0, y: baseline }, ...projections.flatMap(item => item.points)];
-  const width = 920, height = 670, margin = 80;
+  const allPoints = [{ x: 0, y: 0 }, { x: 0, y: baseline }, ...onPlate.flatMap(item => item.points)];
+  const width = 1140, height = 560;
+  const left = 86, right = width - 38, top = 50, stakeY = height - 88;
   const north = Math.min(...allPoints.map(point => point.y)), south = Math.max(...allPoints.map(point => point.y));
-  const west = Math.min(...allPoints.map(point => point.x)), east = Math.max(...allPoints.map(point => point.x));
-  const scale = Math.min((width - 2 * margin) / Math.max(south - north, 1), (height - 2 * margin) / Math.max(east - west, 1));
-  const x = distanceSouth => width / 2 + (distanceSouth - (north + south) / 2) * scale;
-  const y = distanceEast => height - margin - (distanceEast - west) * scale;
-  const stakeY = y(0);
-  const svg = quarrySvg('svg', { viewBox: '0 0 920 670', role: 'group', 'aria-label': 'FS radial quarry map, East at top and North at left' });
-  svg.append(quarrySvg('line', { x1: x(0), y1: stakeY, x2: x(baseline), y2: stakeY, stroke: '#87714f', 'stroke-dasharray': '5 5' }));
+  const east = Math.max(...allPoints.map(point => point.x));
+  const scale = Math.min((right - left - 140) / Math.max(south - north, 1), (stakeY - top - 42) / Math.max(east, 1));
+  const x = distanceSouth => (left + right) / 2 + (distanceSouth - (north + south) / 2) * scale;
+  const y = distanceEast => stakeY - distanceEast * scale;
+  const svg = quarrySvg('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'group', 'aria-label': 'FS east quarry plate, North points left' });
+  svg.append(quarrySvg('rect', { x: left, y: top, width: right - left, height: stakeY - top, fill: '#dedede' }),
+    quarrySvg('line', { x1: x(0), y1: stakeY, x2: x(baseline), y2: stakeY, stroke: '#252525', 'stroke-width': 3 }));
   for (const [label, distance] of [['North stake', 0], ['South stake', baseline]]) {
-    svg.append(quarrySvg('circle', { cx: x(distance), cy: stakeY, r: 5, fill: '#382e25' }),
-      quarrySvg('text', { x: x(distance), y: stakeY + 20, 'text-anchor': 'middle', fill: '#382e25', 'font-size': 13 }, label));
+    svg.append(quarrySvg('circle', { cx: x(distance), cy: stakeY, r: 6, fill: '#252525' }),
+      quarrySvg('text', { x: x(distance), y: stakeY + 19, 'text-anchor': 'middle', fill: '#252525', 'font-size': 13, 'font-weight': 'bold' }, label));
   }
   const maxBarCm = 115 / scale;
   const decade = 10 ** Math.floor(Math.log10(maxBarCm));
   const barCm = [5, 2, 1].map(step => step * decade).find(step => step <= maxBarCm);
-  const barPixels = barCm * scale;
-  const scaleLabel = (barCm / 100) + ' m';
-  const axisX = 32, axisY = 636;
-  const bars = quarrySvg('g', { 'aria-label': 'Scale: ' + scaleLabel + ' on both axes', stroke: '#382e25', 'stroke-width': 1.6 });
-  bars.append(quarrySvg('path', { d: 'M ' + axisX + ' ' + (axisY - barPixels) + ' V ' + axisY + ' h ' + barPixels, fill: 'none' }));
-  for (const offset of [0, barPixels / 2, barPixels]) {
-    bars.append(quarrySvg('line', { x1: axisX + offset, y1: axisY - 4, x2: axisX + offset, y2: axisY + 4 }),
-      quarrySvg('line', { x1: axisX - 4, y1: axisY - offset, x2: axisX + 4, y2: axisY - offset }));
+  const axisX = left - 10, axisY = stakeY + 37;
+  const ruler = quarrySvg('g', { 'aria-label': 'Numbered meter scales on both axes', stroke: '#252525', 'stroke-width': 1.3 });
+  const ticks = quarrySvg('g', { fill: '#252525', 'font-size': 11 });
+  ruler.append(quarrySvg('path', { d: 'M' + axisX + ',' + top + ' V' + stakeY + ' M' + left + ',' + axisY + ' H' + right, fill: 'none' }));
+  const firstTick = Math.ceil((left - x(0)) / (barCm * scale)) * barCm;
+  for (let cm = firstTick; x(cm) <= right; cm += barCm) {
+    ruler.append(quarrySvg('line', { x1: x(cm), y1: axisY, x2: x(cm), y2: axisY + 6 }));
+    const label = cm === 0 ? '0 m' : Math.abs(cm / 100) + (cm < 0 ? ' m N' : ' m S');
+    ticks.append(quarrySvg('text', { x: x(cm), y: axisY + 19, 'text-anchor': 'middle' }, label));
   }
-  svg.append(quarrySvg('text', { x: 27, y: 30, fill: '#382e25', 'font-size': 16 }, '← N   ↑ E'), bars,
-    quarrySvg('text', { x: axisX + barPixels / 2, y: axisY + 20, 'text-anchor': 'middle', fill: '#382e25', 'font-size': 12 }, scaleLabel),
-    quarrySvg('text', { x: axisX + 8, y: axisY - barPixels - 5, fill: '#382e25', 'font-size': 12 }, scaleLabel));
+  for (let cm = 0; y(cm) >= top; cm += barCm) {
+    ruler.append(quarrySvg('line', { x1: axisX - 6, y1: y(cm), x2: axisX, y2: y(cm) }));
+    ticks.append(quarrySvg('text', { x: axisX - 10, y: y(cm) + 4, 'text-anchor': 'end' }, cm / 100 + ' m'));
+  }
+  svg.append(ruler, ticks, quarrySvg('text', { x: left, y: 30, fill: '#252525', 'font-size': 19, 'font-weight': 'bold' }, '← N'));
 
   const marks = quarrySvg('g', {}), labels = quarrySvg('g', { 'pointer-events': 'none' });
   const labelBoxes = [];
-  for (const { record, points, ambiguous } of projections) {
+  for (const { record, points, knownSide } of onPlate) {
+    const ambiguous = !knownSide && points.some(point => point.x > 0);
     const chosen = record.id === quarry.selected;
     const anchor = points.find(point => point.label === 'A') || points[0];
     const px = x(anchor.y), py = y(anchor.x);
@@ -187,12 +186,13 @@ function renderQuarryMap() {
       if (chosen) mark.append(quarrySvg('text', { x: x(point.y) + 4, y: y(point.x) - 4, fill: stroke, 'font-size': 10 }, point.label || ''));
     }
     const caption = record.catalogNumber || 'Unnumbered';
-    let lx = Math.min(px + 7, width - 30 - caption.length * 6.1), ly = py - 6;
+    const lx = Math.min(px + 7, right - caption.length * 6.1);
+    let ly = Math.min(py - 6, stakeY - 9);
     const textWidth = caption.length * 6.1;
-    while (labelBoxes.some(box => Math.abs(box.y - ly) < 12 && lx < box.x + box.w && lx + textWidth > box.x)) ly += 12;
+    while (ly > top + 16 && labelBoxes.some(box => Math.abs(box.y - ly) < 12 && lx < box.x + box.w && lx + textWidth > box.x)) ly -= 12;
     labelBoxes.push({ x: lx, y: ly, w: textWidth });
     labels.append(quarrySvg('line', { x1: px, y1: py, x2: lx, y2: ly - 3, stroke: '#a18a6d', 'stroke-width': 0.6 }),
-      quarrySvg('text', { x: lx, y: ly, fill: stroke, 'font-size': 10, stroke: '#f5edda', 'stroke-width': 2,
+      quarrySvg('text', { x: lx, y: ly, fill: stroke, 'font-size': 10, stroke: '#dedede', 'stroke-width': 2,
         'paint-order': 'stroke', 'font-weight': chosen ? 'bold' : 'normal' }, caption));
     mark.addEventListener('click', () => showQuarrySpecimen(record.id));
     mark.addEventListener('keydown', event => {
@@ -200,12 +200,14 @@ function renderQuarryMap() {
     });
     marks.append(mark);
   }
-  svg.append(marks, labels);
-  if (labelBoxes.length) svg.setAttribute('viewBox', '0 0 920 ' + Math.max(height, ...labelBoxes.map(box => box.y + 18)));
+  const clip = quarrySvg('clipPath', { id: 'quarry-east-clip' });
+  clip.append(quarrySvg('rect', { x: left, y: top, width: right - left, height: stakeY - top + 1 }));
+  marks.setAttribute('clip-path', 'url(#quarry-east-clip)');
+  svg.append(clip, marks, labels);
   plate.replaceChildren(svg);
 }
 
-function renderQuarryInventory(rendered, siteSide) {
+function renderQuarryInventory(rendered) {
   const list = quarryElement('inventory');
   const search = quarryElement('search').value.trim().toLowerCase();
   const rows = rendered.filter(({ record }) => !search || (record.catalogNumber || '').toLowerCase().includes(search));
@@ -217,8 +219,8 @@ function renderQuarryInventory(rendered, siteSide) {
     const icon = quarrySvg('svg', { viewBox: '-55 -55 110 110', 'aria-hidden': 'true' });
     icon.append(quarrySvg('path', { d: quarryShape(record), fill: '#d9c5a3', stroke: '#493927', 'stroke-width': 5 }));
     const summary = document.createElement('span');
-    const placement = !points.length ? 'Unplaced' : knownSide || points.every(point => point.x === 0) ? 'Placed'
-      : siteSide ? 'Assumed ' + siteSide : 'Two sides';
+    const placement = !points.length ? 'Unplaced' : knownSide === 'west' ? 'West side · off plate'
+      : knownSide || points.every(point => point.x === 0) ? 'Placed' : 'Assumed east';
     summary.textContent = (record.catalogNumber || 'Unnumbered') + ' · ' + quarryType(record) + ' · ' + placement;
     button.append(icon, summary);
     button.addEventListener('click', () => showQuarrySpecimen(record.id));
@@ -242,7 +244,7 @@ async function showQuarrySpecimen(id) {
   ].map(([label, value, unit]) => label + ' ' + (value == null ? '—' : value + unit)).join(' · '));
   const side = document.createElement('select');
   side.setAttribute('aria-label', 'Side of stake line for ' + title.textContent);
-  for (const [value, label] of [['', 'Use evidence or map setting'], ['east', 'East of stakes'], ['west', 'West of stakes']]) side.add(new Option(label, value));
+  for (const [value, label] of [['', 'Use recorded side or assume east'], ['east', 'East of stakes'], ['west', 'West of stakes']]) side.add(new Option(label, value));
   side.value = quarry.sides.get(id) || '';
   side.addEventListener('change', () => {
     quarry.sides.set(id, side.value);
@@ -288,4 +290,4 @@ async function showQuarrySpecimen(id) {
   }));
 }
 
-for (const id of ['baseline', 'side', 'search']) quarryElement(id).addEventListener('input', renderQuarryMap);
+for (const id of ['baseline', 'search']) quarryElement(id).addEventListener('input', renderQuarryMap);
