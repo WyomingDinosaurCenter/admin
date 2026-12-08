@@ -2,6 +2,8 @@
 
 const quarry = { records: [], selected: null, loadRequest: 0, photoRequest: 0, sides: new Map() };
 const quarryNorthStakeBearing = 17; // True bearing, South stake toward North stake.
+const quarryZoomLevels = [100, 125, 160, 200, 250, 320, 400];
+let quarryZoomIndex = 0;
 const quarryShapes = {
   Bone: 'M-18,-50 Q0,-46 18,-50 Q43,-60 49,-38 Q52,-23 28,-16 Q15,-10 15,10 Q18,21 38,25 Q56,31 48,45 Q44,56 21,49 Q0,43 -22,50 Q-46,58 -49,41 Q-52,27 -31,19 Q-15,13 -15,-4 Q-16,-17 -33,-21 Q-52,-26 -49,-42 Q-45,-56 -18,-50Z',
   Rib: 'M-48,-43 Q25,-58 43,-18 Q55,11 15,49 L4,45 Q35,8 21,-14 Q7,-37 -45,-31Z',
@@ -76,6 +78,28 @@ function quarryElement(id) {
   return document.getElementById('quarry-' + id);
 }
 
+function updateQuarryZoomControls(hasMap) {
+  quarryElement('zoom-out').disabled = !hasMap || quarryZoomIndex === 0;
+  quarryElement('zoom-in').disabled = !hasMap || quarryZoomIndex === quarryZoomLevels.length - 1;
+  quarryElement('zoom-fit').disabled = !hasMap || quarryZoomIndex === 0;
+  quarryElement('zoom-level').textContent = quarryZoomLevels[quarryZoomIndex] + '%';
+}
+
+function setQuarryZoom(index) {
+  const plate = quarryElement('plate');
+  const svg = plate.querySelector('svg');
+  if (!svg || index < 0 || index >= quarryZoomLevels.length || index === quarryZoomIndex) return;
+  const before = svg.getBoundingClientRect();
+  const centerX = (plate.scrollLeft + plate.clientWidth / 2) / before.width;
+  const centerY = (plate.scrollTop + plate.clientHeight / 2) / before.height;
+  quarryZoomIndex = index;
+  plate.style.setProperty('--quarry-map-width', quarryZoomLevels[index] + '%');
+  const after = svg.getBoundingClientRect();
+  plate.scrollLeft = index ? centerX * after.width - plate.clientWidth / 2 : 0;
+  plate.scrollTop = index ? centerY * after.height - plate.clientHeight / 2 : 0;
+  updateQuarryZoomControls(true);
+}
+
 async function loadQuarryMap() {
   const request = ++quarry.loadRequest;
   quarryElement('status').textContent = 'Loading FS specimens…';
@@ -126,6 +150,7 @@ function renderQuarryMap() {
     const message = document.createElement('p');
     message.textContent = 'Enter the measured North–South stake distance to calculate radial positions.';
     plate.replaceChildren(message);
+    updateQuarryZoomControls(false);
     return;
   }
 
@@ -221,6 +246,7 @@ function renderQuarryMap() {
   marks.setAttribute('clip-path', 'url(#quarry-east-clip)');
   svg.append(clip, marks, labels);
   plate.replaceChildren(svg);
+  updateQuarryZoomControls(true);
 }
 
 function renderQuarryInventory(rendered) {
@@ -307,3 +333,6 @@ async function showQuarrySpecimen(id) {
 }
 
 for (const id of ['baseline', 'search']) quarryElement(id).addEventListener('input', renderQuarryMap);
+quarryElement('zoom-out').addEventListener('click', () => setQuarryZoom(quarryZoomIndex - 1));
+quarryElement('zoom-in').addEventListener('click', () => setQuarryZoom(quarryZoomIndex + 1));
+quarryElement('zoom-fit').addEventListener('click', () => setQuarryZoom(0));
