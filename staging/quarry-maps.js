@@ -142,10 +142,21 @@ function renderQuarryMap() {
     svg.append(quarrySvg('circle', { cx: x(distance), cy: stakeY, r: 5, fill: '#382e25' }),
       quarrySvg('text', { x: x(distance), y: stakeY + 20, 'text-anchor': 'middle', fill: '#382e25', 'font-size': 13 }, label));
   }
-  const barLength = 10 ** Math.floor(Math.log10(105 / scale));
-  svg.append(quarrySvg('text', { x: 27, y: 30, fill: '#382e25', 'font-size': 16 }, '← N   ↑ E'),
-    quarrySvg('line', { x1: 27, y1: 635, x2: 27 + barLength * scale, y2: 635, stroke: '#382e25', 'stroke-width': 3 }),
-    quarrySvg('text', { x: 27, y: 654, fill: '#382e25', 'font-size': 12 }, (barLength / 100) + ' m'));
+  const maxBarCm = 115 / scale;
+  const decade = 10 ** Math.floor(Math.log10(maxBarCm));
+  const barCm = [5, 2, 1].map(step => step * decade).find(step => step <= maxBarCm);
+  const barPixels = barCm * scale;
+  const scaleLabel = (barCm / 100) + ' m';
+  const axisX = 32, axisY = 636;
+  const bars = quarrySvg('g', { 'aria-label': 'Scale: ' + scaleLabel + ' on both axes', stroke: '#382e25', 'stroke-width': 1.6 });
+  bars.append(quarrySvg('path', { d: 'M ' + axisX + ' ' + (axisY - barPixels) + ' V ' + axisY + ' h ' + barPixels, fill: 'none' }));
+  for (const offset of [0, barPixels / 2, barPixels]) {
+    bars.append(quarrySvg('line', { x1: axisX + offset, y1: axisY - 4, x2: axisX + offset, y2: axisY + 4 }),
+      quarrySvg('line', { x1: axisX - 4, y1: axisY - offset, x2: axisX + 4, y2: axisY - offset }));
+  }
+  svg.append(quarrySvg('text', { x: 27, y: 30, fill: '#382e25', 'font-size': 16 }, '← N   ↑ E'), bars,
+    quarrySvg('text', { x: axisX + barPixels / 2, y: axisY + 20, 'text-anchor': 'middle', fill: '#382e25', 'font-size': 12 }, scaleLabel),
+    quarrySvg('text', { x: axisX + 8, y: axisY - barPixels - 5, fill: '#382e25', 'font-size': 12 }, scaleLabel));
 
   const marks = quarrySvg('g', {}), labels = quarrySvg('g', { 'pointer-events': 'none' });
   const labelBoxes = [];
