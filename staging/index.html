@@ -2264,28 +2264,7 @@ function renderSpecDetail(occ) {
       <div class="spec-cols">
         <div class="spec-main">${sections}</div>
         <div class="spec-side">
-          <h4>Photos &amp; Attachments</h4>
-          ${canUploadSpecimenMedia() ? `
-            <div class="spec-upload-actions">
-              <div class="spec-photo-upload">
-                <button class="btn btn-ghost btn-sm" type="button"
-                  onclick="document.getElementById('spec-photo-files').click()">Upload photos</button>
-                <input id="spec-photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
-                  data-specimen-id="${occ.id}"
-                  onchange="specsUploadMedia(this)">
-                <div class="spec-photo-status" role="status"></div>
-              </div>
-              <div class="spec-photo-upload">
-                <button class="btn btn-ghost btn-sm" type="button"
-                  onclick="document.getElementById('spec-pdf-files').click()">Attach PDFs</button>
-                <input id="spec-pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden
-                  data-specimen-id="${occ.id}"
-                  onchange="specsUploadMedia(this, true)">
-                <div class="spec-photo-status" role="status"></div>
-              </div>
-            </div>` : ''}
-          <div id="spec-media"><div class="spec-media-empty">Loading…</div></div>
-          <div id="spec-pdfs"></div>
+          ${Object.entries(SPECIMEN_MEDIA_SECTIONS).map(([key, title]) => specimenMediaSectionHtml(occ.id, key, title)).join('')}
           <div class="spec-temp-storage">
             <h4><label for="sd2-temp_storage_location">Temporary Storage</label></h4>
             <div class="spec-fg"><input id="sd2-temp_storage_location" type="text"></div>
@@ -2405,6 +2384,28 @@ async function saveFinancials(){
  finally{if(button.isConnected)button.disabled=false;}
 }
 
+const SPECIMEN_MEDIA_SECTIONS = { field: 'Field', lab: 'Lab', collections: 'Collections' };
+
+function specimenMediaSectionHtml(id, key, title) {
+  const upload = (kind, label, accept, pdf = false) => `
+    <div class="spec-photo-upload">
+      <button class="btn btn-ghost btn-sm" type="button"
+        onclick="this.nextElementSibling.click()">${label}</button>
+      <input id="spec-${key}-${kind}-files" type="file" accept="${accept}" multiple hidden
+        data-specimen-id="${id}" data-media-section="${key}" onchange="specsUploadMedia(this, ${pdf})">
+      <div class="spec-photo-status" role="status"></div>
+    </div>`;
+  return `<section aria-labelledby="spec-${key}-heading">
+    <h4 id="spec-${key}-heading">${title} Photos &amp; Attachments</h4>
+    ${canUploadSpecimenMedia() ? `<div class="spec-upload-actions">
+      ${upload('photo', 'Upload photos', 'image/jpeg,image/png,image/webp')}
+      ${upload('pdf', 'Attach PDFs', '.pdf,application/pdf', true)}
+    </div>` : ''}
+    <div id="spec-${key}-media"><div class="spec-media-empty">Loading…</div></div>
+    <div id="spec-${key}-pdfs"></div>
+  </section>`;
+}
+
 const SPECIMEN_PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 let specimenMediaUploadActive = false;
 
@@ -2414,6 +2415,8 @@ function canUploadSpecimenMedia() {
 
 async function specsUploadMedia(input, pdfUpload = false) {
   const id = input.dataset.specimenId;
+  const section = input.dataset.mediaSection;
+  if (!Object.hasOwn(SPECIMEN_MEDIA_SECTIONS, section)) return;
   const userId = currentUser?.id;
   const files = Array.from(input.files);
   input.value = '';
@@ -2452,7 +2455,8 @@ async function specsUploadMedia(input, pdfUpload = false) {
       if (currentUser?.id !== userId || !canUploadSpecimenMedia()) throw new Error('Your sign-in changed.');
       status.textContent = `Uploading ${file.name}…`;
       const mediaId = crypto.randomUUID();
-      const path = `collections/${id}/${mediaId}.${extension}`;
+      const folder = section === 'field' ? '' : section + '/';
+      const path = `collections/${id}/${folder}${mediaId}.${extension}`;
       const { error: uploadError } = await bucket.upload(path, file, { contentType, upsert: false });
       if (uploadError) {
         failures.push(`${file.name}: ${uploadError.message}`);
@@ -2523,21 +2527,36 @@ function confirmSpecimenPhotoDelete(specimenId, photo, button) {
 }
 
 async function specsLoadMedia(id) {
-  const mediaEl = document.getElementById('spec-media');
-  const pdfEl = document.getElementById('spec-pdfs');
-  if (!mediaEl || !pdfEl || specsState.currentId !== id) return;
+  const sections = Object.keys(SPECIMEN_MEDIA_SECTIONS).map(key => ({
+    key, mediaEl: document.getElementById('spec-' + key + '-media'), pdfEl: document.getElementById('spec-' + key + '-pdfs')
+  }));
+  if (!sections[0].mediaEl || specsState.currentId !== id) return;
+  const current = () => sections[0].mediaEl.isConnected && specsState.currentId === id;
   const { data: media, error } = await db.from('media').select('*').eq('occurrence_id', id)
     .order('sequence_number').order('created_at').order('id');
-  if (!mediaEl.isConnected || specsState.currentId !== id) return;
+  if (!current()) return;
   if (error || !media?.length) {
+    sections.forEach(section => renderSpecimenMedia(section, [], new Map(), id, error));
+    return;
+  }
+  const { data: signed } = await db.storage.from('media').createSignedUrls(media.map(file => file.storage_path), 3600);
+  if (!current()) return;
+  const urls = new Map((signed || []).map(item => [item.path, item.signedUrl]));
+  const folders = ['lab', 'collections'].map(key => [key, 'collections/' + id + '/' + key + '/']);
+  for (const section of sections) {
+    const files = media.filter(file =>
+      (folders.find(([, prefix]) => file.storage_path?.startsWith(prefix))?.[0] || 'field') === section.key);
+    renderSpecimenMedia(section, files, urls, id);
+  }
+}
+
+function renderSpecimenMedia({ mediaEl, pdfEl }, media, urls, id, error) {
+  if (!media.length) {
     mediaEl.innerHTML = error ? '<div class="spec-media-empty">Could not load photos or attachments.</div>'
       : '<div class="spec-media-empty">No photos or attachments.</div>';
     pdfEl.replaceChildren();
     return;
   }
-  const { data: signed } = await db.storage.from('media').createSignedUrls(media.map(m => m.storage_path), 3600);
-  if (!mediaEl.isConnected || specsState.currentId !== id) return;
-  const urls = new Map((signed || []).map(item => [item.path, item.signedUrl]));
   const photos = media.filter(file => file.media_type !== 'application/pdf');
   const pdfs = media.filter(file => file.media_type === 'application/pdf');
   const pdfList = document.createElement('ul');
