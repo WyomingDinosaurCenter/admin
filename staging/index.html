@@ -1879,9 +1879,8 @@ const SPEC_PAGE = 25;
 const NOT_NULL_COLS = ['catalogNumber', 'institution_code', 'basis_of_record'];
 const CUSTODY_TYPES = ['collected','field_jacketed','transferred_to_lab','in_preparation','preparation_complete','cataloged','in_storage','on_loan','returned','on_exhibit','condition_note','other'];
 const SPECIMEN_STAGES = {
-  FIELD: 'Field', PREP: 'Prep', CATALOG: 'Cataloged',
-  ON_LOAN: 'On Loan', UNDER_RESEARCH: 'Under Research', EXHIBIT: 'Exhibit',
-  PC_TEMP_STORAGE: 'PC Temp. Storage'
+  FIELD: 'Field', PREP: 'Prep', PC_TEMP_STORAGE: 'PC Temp. Storage', CATALOG: 'Cataloged',
+  ON_LOAN: 'On Loan', UNDER_RESEARCH: 'Under Research', EXHIBIT: 'Exhibit'
 };
 const stageFilter = document.getElementById('specs-f-collection');
 Object.entries(SPECIMEN_STAGES).forEach(([code, label]) => stageFilter.add(new Option(label, code)));
