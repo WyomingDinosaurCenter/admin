@@ -410,6 +410,7 @@
   .spec-stage.ON_LOAN { background: #fce0ec; color: #86194f; }
   .spec-stage.UNDER_RESEARCH { background: #dcecff; color: #18477e; }
   .spec-stage.EXHIBIT { background: #eee2ff; color: #5b2d86; }
+  .spec-stage.PC_TEMP_STORAGE { background: #e0c2a3; color: #50321c; }
   .spec-loadmore { display: block; width: calc(100% - 48px); margin: 12px 24px; }
 
   /* Detail view */
@@ -1879,7 +1880,8 @@ const NOT_NULL_COLS = ['catalogNumber', 'institution_code', 'basis_of_record'];
 const CUSTODY_TYPES = ['collected','field_jacketed','transferred_to_lab','in_preparation','preparation_complete','cataloged','in_storage','on_loan','returned','on_exhibit','condition_note','other'];
 const SPECIMEN_STAGES = {
   FIELD: 'Field', PREP: 'Prep', CATALOG: 'Cataloged',
-  ON_LOAN: 'On Loan', UNDER_RESEARCH: 'Under Research', EXHIBIT: 'Exhibit'
+  ON_LOAN: 'On Loan', UNDER_RESEARCH: 'Under Research', EXHIBIT: 'Exhibit',
+  PC_TEMP_STORAGE: 'PC Temp. Storage'
 };
 const stageFilter = document.getElementById('specs-f-collection');
 Object.entries(SPECIMEN_STAGES).forEach(([code, label]) => stageFilter.add(new Option(label, code)));
