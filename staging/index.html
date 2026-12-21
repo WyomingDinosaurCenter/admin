@@ -1947,6 +1947,26 @@ function specsSpeciesInfo(name) {
   return { code: (t && t.code) || code22(name || ''), category: (t && t.category) || (g && g.category) || 'uncertain' };
 }
 
+function setSpecimenSites(sites) {
+  specsState.sites = sites;
+  const filter = document.getElementById('specs-f-site');
+  const selected = filter.value;
+  filter.replaceChildren(new Option('All sites', ''));
+  for (const site of sites) {
+    filter.add(new Option([site.site_code, site.site_name].filter(Boolean).join(' — '), site.id));
+  }
+  filter.value = selected;
+}
+
+function catalogSiteId(number) {
+  const catalog = number.trim().toUpperCase();
+  const matches = (specsState.sites || []).filter(site => {
+    const code = site.site_code?.trim().toUpperCase();
+    return code && catalog.startsWith(code + '-') && catalog.length > code.length + 1;
+  });
+  return matches.length === 1 ? matches[0].id : null;
+}
+
 async function specsInit() {
   if (specsState.inited) return;
   specsState.inited = true;
@@ -1966,8 +1986,7 @@ async function specsInit() {
     db.from('locations').select('id,site_code,site_name').order('site_code'),
     db.from('formations').select('name').eq('is_active', true).order('display_order')
   ]);
-  const siteSel = document.getElementById('specs-f-site');
-  siteSel.innerHTML = '<option value="">All sites</option>' + (sites||[]).map(s => `<option value="${s.id}">${s.site_code}${s.site_name ? ' — '+s.site_name : ''}</option>`).join('');
+  if (sites) setSpecimenSites(sites);
   const fSel = document.getElementById('specs-f-formation');
   fSel.innerHTML = '<option value="">All formations</option>' + (forms||[]).map(f => `<option value="${f.name}">${f.name}</option>`).join('');
   const taxa = Object.keys(specsState.taxaByName).filter(n => n && n !== 'Indeterminate' && n !== 'Other').sort();
@@ -2086,6 +2105,9 @@ async function specsNextCatalog() {
 // Auto-generates the next catalog number but lets you override it; the number must
 // be unique (the DB enforces this), so a collision re-prompts.
 async function specsNew() {
+  const { data: sites, error: siteError } = await db.from('locations').select('id,site_code,site_name').order('site_code');
+  if (siteError) return showToast('Could not load dig sites. Please try again.', true);
+  setSpecimenSites(sites);
   let cn = await specsNextCatalog();     // editable default
   while (true) {
     const num = prompt('New specimen catalog number\n(auto-filled — edit to override):', cn);
@@ -2094,6 +2116,7 @@ async function specsNew() {
     if (!cn) { showToast('Enter a catalog number', true); continue; }
     const rec = {
       "catalogNumber": cn,
+      location_id: catalogSiteId(cn),
       institution_code: 'WDC',
       basis_of_record: 'FossilSpecimen',
       collection_code: 'CATALOG',        // acquired items are cataloged directly, not field-staged
@@ -2103,7 +2126,7 @@ async function specsNew() {
     const { data, error } = await db.from('occurrences').insert(rec).select('id').single();
     if (!error) {
       showToast('Specimen created — add its details below');
-      specsOpen(data.id);                // no dig site; use the Acquisition & Provenance section
+      specsOpen(data.id);
       return;
     }
     if (/duplicate|unique/i.test(error.message)) { showToast(`${cn} already exists — choose another.`, true); continue; }
@@ -2243,6 +2266,9 @@ function renderSpecDetail(occ) {
         `<div class="spec-fg full"><label for="sd2-${col}">${label}</label><input id="sd2-${col}"></div>`
       ).join('');
     }
+    if (sec.title === 'Cataloging') {
+      fields += '<div class="spec-fg"><label for="spec-dig-site">Dig Site</label><select id="spec-dig-site"></select></div>';
+    }
     if (sec.title.startsWith('Identification')) {
       fields = `<div class="spec-fg full"><button class="btn btn-ghost btn-sm" type="button" onclick="specsAutofillTaxonomy(true)">↻ Auto-fill hierarchy from scientific name</button></div>` + fields;
     }
@@ -2299,6 +2325,21 @@ function renderSpecDetail(occ) {
   const deleteButton = document.getElementById('spec-delete-btn');
   if (deleteButton) deleteButton.onclick = () => confirmSpecimenDelete(occ, deleteButton);
 
+  const site = document.getElementById('spec-dig-site');
+  site.add(new Option('No dig site', ''));
+  for (const option of Array.from(document.getElementById('specs-f-site').options).slice(1)) {
+    site.add(new Option(option.text, option.value));
+  }
+  if (occ.location_id && !Array.from(site.options).some(o => o.value === occ.location_id)) {
+    site.add(new Option(occ.locations?.site_code || 'Current site', occ.location_id));
+  }
+  site.value = site.dataset.original = occ.location_id || '';
+  const catalog = document.getElementById('sd2-catalogNumber');
+  site.onchange = () => { site.dataset.manual = 'true'; };
+  catalog.oninput = () => {
+    if (!site.dataset.original && !site.dataset.manual) site.value = catalogSiteId(catalog.value) || '';
+  };
+
   // populate field values
   setFieldVal('temp_storage_location', occ.temp_storage_location);
   SPEC_SECTIONS.forEach(sec => {
@@ -2319,6 +2360,8 @@ function renderSpecDetail(occ) {
 
 async function specsSave() {
   const payload = {};
+  const site = document.getElementById('spec-dig-site');
+  if (site.value !== site.dataset.original) payload.location_id = site.value || null;
   const temporaryStorage = document.getElementById('sd2-temp_storage_location');
   if (temporaryStorage) payload.temp_storage_location = temporaryStorage.value.trim() || null;
   const radialInputs = Array.from(document.querySelectorAll('#specs-detail .spec-radial-point input'));
