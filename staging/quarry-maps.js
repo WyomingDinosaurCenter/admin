@@ -108,7 +108,7 @@ async function loadQuarryMap() {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await db.from('occurrences')
-      .select('id,catalogNumber,verbatim_element,date_collected,partially_removed,radial_measurements,orientation_degrees,plunge_degrees,max_length_cm,mid_width_cm,quarry_map_evidence')
+      .select('id,catalogNumber,collections_element,verbatim_element,date_collected,partially_removed,radial_measurements,orientation_degrees,plunge_degrees,max_length_cm,mid_width_cm,quarry_map_evidence')
       .eq('location_id', site.id).gte('date_collected', '2026-01-01').lt('date_collected', '2027-01-01')
       .order('id').range(offset, offset + pageSize - 1);
     if (request !== quarry.loadRequest) return;
@@ -116,7 +116,7 @@ async function loadQuarryMap() {
       quarryElement('status').textContent = 'Could not load the FS specimen records.';
       return;
     }
-    records.push(...data);
+    records.push(...data.map(row => ({ ...row, verbatim_element: specimenElement(row) })));
     if (data.length < pageSize) break;
   }
   const alphabet = new Intl.Collator('en', { numeric: true });

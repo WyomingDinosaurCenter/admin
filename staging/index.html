@@ -1916,7 +1916,7 @@ const SPEC_SECTIONS = [
     ['lithologic_description','Lithologic description','textarea']
   ]},
   { title: 'Element & Condition', fields: [
-    ['verbatim_element','Element','text'], ['element_remarks','Element remarks','text'],
+    ['collections_element','Element','text'], ['element_remarks','Element remarks','text'],
     ['in_situ','In situ','text'], ['approx_position_known','Approx. position known','text'],
     ['bone_missing_pct','% bone missing','text'], ['pre_depositional_pct','% pre-depositional','text']
   ], arrays: [
@@ -1996,7 +1996,12 @@ async function specsInit() {
   specsLoad();
 }
 
-const SPEC_SELECT = 'id,"catalogNumber",scientific_name,genus,type_status,verbatim_element,"eventDate",collection_code,sync_status,location_id,formation,locations(site_code,site_name)';
+// A blank Collections identification is distinct from an inherited Field value.
+function specimenElement(record) {
+  return record.collections_element ?? record.verbatim_element ?? '';
+}
+
+const SPEC_SELECT = 'id,"catalogNumber",scientific_name,genus,type_status,collections_element,verbatim_element,"eventDate",collection_code,sync_status,location_id,formation,locations(site_code,site_name)';
 
 function specsBuildQuery() {
   let q = db.from('occurrences').select(SPEC_SELECT);
@@ -2014,8 +2019,10 @@ function specsBuildQuery() {
     // Quote the value for PostgREST and match SQL wildcard characters literally.
     const literal = search.replace(/[\\%_]/g, char => '\\' + char);
     const pattern = JSON.stringify('%' + literal + '%');
-    const fields = ['"catalogNumber"', 'other_catalog_numbers', 'scientific_name', 'verbatim_element', 'genus'];
-    q = q.or(fields.map(field => field + '.ilike.' + pattern).join(','));
+    const fields = ['"catalogNumber"', 'other_catalog_numbers', 'scientific_name', 'collections_element', 'genus'];
+    const filters = fields.map(field => field + '.ilike.' + pattern);
+    filters.push('and(collections_element.is.null,verbatim_element.ilike.' + pattern + ')');
+    q = q.or(filters.join(','));
   }
   return q.order('catalog_specimen_type_order')
     .order('catalog_natural_sort', { nullsFirst: false })
@@ -2065,7 +2072,7 @@ function renderSpecTable(container, rows, append) {
       <td><span class="flagtip-code cat-${category}">${code}</span></td>
       <td><b>${o.catalogNumber || '—'}</b></td>
       <td>${o.scientific_name || '<i style="color:var(--text-dim)">unidentified</i>'}</td>
-      <td>${o.verbatim_element || '—'}</td>
+      <td>${specimenElement(o) || '—'}</td>
       <td>${o.locations ? o.locations.site_code : '—'}</td>
       <td>${o.eventDate || '—'}</td>
       <td><span class="spec-stage ${knownStage ? stage : ''}">${stageLabel}</span></td>
@@ -2346,6 +2353,11 @@ function renderSpecDetail(occ) {
     (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`);
       if (!elx) return;
+      if (col === 'collections_element') {
+        elx.value = specimenElement(occ);
+        elx.defaultValue = elx.value;
+        return;
+      }
       const value = occ[col];
       if (type === 'checkbox') elx.checked = value === true;
       else if (type === 'date') elx.value = value ? String(value).slice(0, 10) : '';
@@ -2382,6 +2394,11 @@ async function specsSave() {
   SPEC_SECTIONS.forEach(sec => {
     (sec.fields || []).forEach(([col, , type]) => {
       const elx = document.getElementById(`sd2-${col}`); if (!elx) return;
+      if (col === 'collections_element') {
+        // Saving unrelated edits must not freeze the inherited identification.
+        if (elx.value !== elx.defaultValue) payload.collections_element = elx.value.trim();
+        return;
+      }
       let v = elx.value;
       if (type === 'checkbox') { v = elx.checked; }
       else if (type === 'number') { v = v === '' ? null : parseFloat(v); }
@@ -2741,7 +2758,7 @@ async function specsExportCsv() {
     ['decimal_latitude','decimalLatitude'],['decimal_longitude','decimalLongitude'],['verbatim_locality','verbatimLocality'],
     ['institution_code','institutionCode'],['collection_code','collectionCode'],['basis_of_record','basisOfRecord']
   ];
-  const sel = 'id,' + cols.map(c => /[A-Z]/.test(c[0]) ? `"${c[0]}"` : c[0]).join(',') + ',locations(site_code)';
+  const sel = 'id,collections_element,' + cols.map(c => /[A-Z]/.test(c[0]) ? `"${c[0]}"` : c[0]).join(',') + ',locations(site_code)';
   let q = db.from('occurrences').select(sel);
   const site = document.getElementById('specs-f-site').value, form = document.getElementById('specs-f-formation').value,
         taxon = document.getElementById('specs-f-taxon').value, coll = document.getElementById('specs-f-collection').value;
@@ -2752,7 +2769,7 @@ async function specsExportCsv() {
   if (error) { showToast(error.message, true); return; }
   const esc = v => { v = (v === null || v === undefined) ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; };
   const header = ['siteCode', ...cols.map(c => c[1])];
-  const lines = [header.join(',')].concat((data||[]).map(r => [r.locations?.site_code || '', ...cols.map(c => esc(r[c[0]]))].join(',')));
+  const lines = [header.join(',')].concat((data||[]).map(r => [r.locations?.site_code || '', ...cols.map(c => esc(c[0] === 'verbatim_element' ? specimenElement(r) : r[c[0]]))].join(',')));
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `wdc-occurrences-${new Date().toISOString().slice(0,10)}.csv`; a.click();
@@ -3394,6 +3411,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
-<script src="quarry-maps.js?v=stake-line-1"></script>
+<script src="quarry-maps.js?v=element-1"></script>
 </body>
 </html>
