@@ -44,6 +44,18 @@
   .header-left  { display: flex; align-items: center; gap: 24px; }
   .header-brand { font-size: 1rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
   .header-tabs  { display: flex; align-items: stretch; }
+  @media(max-width: 1180px) {
+    .app-header .header-tab { padding: 0 9px; }
+    .app-header .header-left { gap: 12px; min-width: 0; }
+    .app-header .header-tabs { overflow-x: auto; }
+    .app-header .header-right { flex-shrink: 0; }
+  }
+  #tab-loans .spec-table th { white-space: nowrap; cursor: default; }
+  #tab-loans .spec-table td:nth-child(2), #tab-loans .spec-table td:nth-child(n+8) { white-space: nowrap; }
+  #tab-loans .spec-table { background: var(--surface); }
+  #tab-loans .spec-fg, #tab-loans input { min-width: 0; }
+  #tab-loans input[readonly] { background: var(--bg); }
+  @media(max-width: 650px) { #tab-loans .spec-fields { grid-template-columns: 1fr; } }
   .header-tab {
     padding: 0 18px; display: flex; align-items: center;
     font-size: .85rem; font-weight: 500; cursor: pointer;
@@ -616,6 +628,7 @@
         <div class="header-tab"        data-tab="users"     onclick="switchTab('users')" style="display:none">Users</div>
         <div class="header-tab active" data-tab="sites"     onclick="switchTab('sites')">Sites</div>
         <div class="header-tab"        data-tab="specimens" onclick="switchTab('specimens')">Specimens</div>
+        <div class="header-tab" data-tab="loans" onclick="switchTab('loans')" style="display:none">Loans</div>
         <div class="header-tab"        data-tab="info"      onclick="switchTab('info')">Info</div>
       </nav>
     </div>
@@ -766,6 +779,7 @@
   </div>
 
   <!-- INFO TAB (Links + Reference Data) -->
+  <div class="tab-view" id="tab-loans"></div>
   <div class="tab-view" id="tab-info">
     <div class="subtab-bar">
       <div class="subtab active" data-subtab="info-links" onclick="switchSubtab('info-links')">Links</div>
@@ -987,7 +1001,11 @@ let selectedUser = null; // the single currently-selected user profile
 // ── INIT ──────────────────────────────────────────────────────
 db.auth.onAuthStateChange((event, session) => {
   currentSession = session;
-  if (!session?.user) showLogin();
+  if (!session?.user) {
+    currentRole = null;
+    window.loanPreview?.reset();
+    showLogin();
+  }
 });
 
 function showApp()   { document.getElementById('login-screen').style.display = 'none';
@@ -996,15 +1014,18 @@ function showLogin() { document.getElementById('login-screen').style.display = '
                        document.getElementById('app-screen').style.display = 'none'; }
 
 // ── TABS ──────────────────────────────────────────────────────
-function switchTab(name) {
+function switchTab(name, loanId) {
+  if (name === 'loans' && !canViewLoans()) return;
   if (name === 'users' && currentRole !== 'admin') return; // Users is admin-only
   if (name === 'info' && currentRole !== 'admin' && currentRole !== 'management') return; // Info: admin/management only
+  if (document.getElementById('tab-loans').classList.contains('active') && !loanPreview.leave()) return;
   document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.header-tab').forEach(t => t.classList.remove('active'));
   document.getElementById(`tab-${name}`).classList.add('active');
   document.querySelector(`[data-tab="${name}"]`).classList.add('active');
   if (name === 'sites') sitesInit();
   if (name === 'specimens') specsInit();
+  if (name === 'loans') loanPreview.open(loanId);
 }
 
 // ── Database connection light ─────────────────────────────────
@@ -1035,8 +1056,14 @@ function startDbMonitor() {
 }
 
 // Reflect the signed-in user's role in the header and available tabs.
+function canViewLoans() {
+  return currentRole === 'admin' || currentRole === 'researcher';
+}
+
 function applyRoleUI(role) {
   currentRole = role || 'staff';
+  loanPreview.reset();
+  document.querySelector('[data-tab="loans"]').style.display = canViewLoans() ? '' : 'none';
   const usersTab = document.querySelector('[data-tab="users"]');
   if (usersTab) usersTab.style.display = (currentRole === 'admin') ? '' : 'none';
   const infoTab = document.querySelector('[data-tab="info"]');
@@ -1913,9 +1940,7 @@ function catalogSiteId(number) {
   return matches.length === 1 ? matches[0].id : null;
 }
 
-async function specsInit() {
-  if (specsState.inited) return;
-  specsState.inited = true;
+async function loadSpecimenCodes() {
   // reference maps for code tiles
   const [{ data: gen }, { data: tax }] = await Promise.all([
     db.from('genera').select('name,symbol,category,kingdom,phylum,"class","order",family'),
@@ -1927,6 +1952,12 @@ async function specsInit() {
   });
   (tax || []).forEach(t => { if (!specsState.taxaByName[t.scientific_name]) specsState.taxaByName[t.scientific_name] = { code: t.code, category: t.category }; });
 
+}
+
+async function specsInit() {
+  if (specsState.inited) return;
+  specsState.inited = true;
+  await loadSpecimenCodes();
   // filter dropdowns
   const [{ data: sites }, { data: forms }] = await Promise.all([
     db.from('locations').select('id,site_code,site_name').order('site_code'),
@@ -2007,6 +2038,12 @@ function specsDebouncedSearch() {
   specsState.searchTimer = setTimeout(() => specsLoad(), 300);
 }
 
+function specimenText(value) {
+  const span = document.createElement('span');
+  span.textContent = value;
+  return span.innerHTML;
+}
+
 function renderSpecTable(container, rows, append) {
   if (!append && !rows.length) { container.innerHTML = '<div class="spec-empty">No specimens match.</div>'; return; }
   const body = rows.map(o => {
@@ -2016,7 +2053,7 @@ function renderSpecTable(container, rows, append) {
     const stageLabel = knownStage ? SPECIMEN_STAGES[stage] : stage.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
     return `<tr onclick="specsOpen('${o.id}')">
       <td><span class="flagtip-code cat-${category}">${code}</span></td>
-      <td><b>${o.catalogNumber || '—'}</b></td>
+      <td><b>${specimenText(o.catalogNumber || '—')}</b></td>
       <td>${o.scientific_name || '<i style="color:var(--text-dim)">unidentified</i>'}</td>
       <td>${specimenElement(o) || '—'}</td>
       <td>${o.locations ? o.locations.site_code : '—'}</td>
@@ -2225,9 +2262,10 @@ function renderSpecDetail(occ) {
       <button class="btn btn-ghost btn-sm" onclick="specsBack()">← Back</button>
       <span class="flagtip-code cat-${category}" style="font-size:.8rem">${code}</span>
       <div style="flex:1">
-        <div class="spec-detail-title">${occ.catalogNumber || 'Specimen'}</div>
+        <div class="spec-detail-title">${specimenText(occ.catalogNumber || 'Specimen')}</div>
         <div class="spec-detail-sub">${occ.scientific_name || 'unidentified'} · ${occ.locations ? occ.locations.site_code : '—'}</div>
       </div>
+      ${canViewLoans() ? '<button class="btn btn-ghost btn-sm" type="button" onclick="switchTab(\'loans\', specsState.currentId)">Add to Loans / View loan</button>' : ''}
       ${currentRole === 'admin' ? '<button class="btn btn-danger btn-sm" id="spec-delete-btn" type="button">Delete specimen</button>' : ''}
       <button class="btn btn-primary" onclick="specsSave()">Save changes</button>
     </div>
@@ -2546,7 +2584,7 @@ async function specsLoadMediaAndCustody(id) {
     const inStore = (events || []).filter(e => e.event_type === 'in_storage');
     const latest = inStore[inStore.length - 1];
     storeEl.innerHTML = latest
-      ? `<b>${latest.location || '—'}</b><span class="spec-cust-meta"> · since ${new Date(latest.created_at).toLocaleDateString()}</span>`
+      ? `<b>${specimenText(latest.location || '—')}</b><span class="spec-cust-meta"> · since ${new Date(latest.created_at).toLocaleDateString()}</span>`
       : '<span class="spec-media-empty">Not in storage yet.</span>';
   }
   if (!events || !events.length) { custEl.innerHTML = '<div class="spec-custody-empty">No custody events yet.</div>'; }
@@ -2554,7 +2592,7 @@ async function specsLoadMediaAndCustody(id) {
     custEl.innerHTML = `<div class="spec-custody">${events.map(e => `
       <div class="spec-cust-ev">
         <div class="spec-cust-type">${(e.event_type||'').replace(/_/g,' ')}</div>
-        <div class="spec-cust-meta">${new Date(e.created_at).toLocaleDateString()}${e.handler ? ' · '+e.handler : ''}${e.location ? ' · '+e.location : ''}${e.condition ? ' · '+e.condition : ''}</div>
+        <div class="spec-cust-meta">${new Date(e.created_at).toLocaleDateString()}${e.handler ? ' · '+e.handler : ''}${e.location ? ' · '+specimenText(e.location) : ''}${e.condition ? ' · '+e.condition : ''}</div>
         ${e.notes ? `<div class="spec-cust-meta">${e.notes}</div>` : ''}
       </div>`).join('')}</div>`;
   }
@@ -3270,5 +3308,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
+<script src="assets/loans.js?v=7"></script>
 </body>
 </html>

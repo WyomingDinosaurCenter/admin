@@ -9,10 +9,11 @@ permissions:
   id-token: write
 concurrency:
   group: github-pages
-  cancel-in-progress: false
+  # Supersede the queued staging previews once for the Loans release.
+  cancel-in-progress: ${{ github.event.before == '04311ddb3b6e0f002c021fecdb3dbef6ce487940' && github.ref == 'refs/heads/main' }}
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.before == '04311ddb3b6e0f002c021fecdb3dbef6ce487940' && 'windows-latest' || 'ubuntu-latest' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
