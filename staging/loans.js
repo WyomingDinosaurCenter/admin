@@ -118,7 +118,7 @@ window.loanPreview = (() => {
     root.querySelector('.spec-detail-sub').textContent = [row.scientific_name,specimenElement(row),row.locations?.site_code].filter(Boolean).join(' · ');
     const sections = [
       ['Cataloging', [...catalog,['site','Dig Site']]],
-      ['Purpose of the Loan', [['start','Start Date','date'],['end','End Date','date'],['purpose','Purpose of the Loan','textarea']]],
+      ['Purpose of the Loan', [['start','Start Date','date'],['end','Returned Date','date'],['purpose','Purpose of the Loan','textarea']]],
       ['Borrower Name & Institution', [['borrower','Borrower Name'],['institution','Institution'],['address','Address'],['city','City'],['state','State'],['zip','Zip'],['phone','Phone','tel'],['email','Email','email']]],
       ['Exhibition Credit and Research Acknowledgements', [['credit','Exhibition Credit','textarea'],['research','Research Acknowledgements','textarea']]],
       ['Return of Specimen', [['returned','Return Date','date'],['notes','Return Notes','textarea']]]
