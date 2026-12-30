@@ -44,6 +44,18 @@
   .header-left  { display: flex; align-items: center; gap: 24px; }
   .header-brand { font-size: 1rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
   .header-tabs  { display: flex; align-items: stretch; }
+  @media(max-width: 1180px) {
+    .app-header .header-tab { padding: 0 9px; }
+    .app-header .header-left { gap: 12px; min-width: 0; }
+    .app-header .header-tabs { overflow-x: auto; }
+    .app-header .header-right { flex-shrink: 0; }
+  }
+  #tab-loans .spec-table th { white-space: nowrap; cursor: default; }
+  #tab-loans .spec-table td:nth-child(2), #tab-loans .spec-table td:nth-child(n+8) { white-space: nowrap; }
+  #tab-loans .spec-table { background: var(--surface); }
+  #tab-loans .spec-fg, #tab-loans input { min-width: 0; }
+  #tab-loans input[readonly] { background: var(--bg); }
+  @media(max-width: 650px) { #tab-loans .spec-fields { grid-template-columns: 1fr; } }
   .header-tab {
     padding: 0 18px; display: flex; align-items: center;
     font-size: .85rem; font-weight: 500; cursor: pointer;
@@ -640,6 +652,7 @@
         <div class="header-tab"        data-tab="users"     onclick="switchTab('users')" style="display:none">Users</div>
         <div class="header-tab active" data-tab="sites"     onclick="switchTab('sites')">Sites</div>
         <div class="header-tab"        data-tab="specimens" onclick="switchTab('specimens')">Specimens</div>
+        <div class="header-tab" data-tab="loans" onclick="switchTab('loans')" style="display:none">Loans</div>
         <div class="header-tab"        data-tab="quarry-maps" onclick="switchTab('quarry-maps')">Quarry Maps</div>
         <div class="header-tab"        data-tab="info"      onclick="switchTab('info')">Info</div>
       </nav>
@@ -790,6 +803,7 @@
     <div id="specs-detail" style="display:none"></div>
   </div>
 
+  <div class="tab-view" id="tab-loans"></div>
   <div class="tab-view" id="tab-quarry-maps">
     <main class="quarry-page">
       <h2>FS Quarry Map · 2026</h2>
@@ -1042,7 +1056,11 @@ let selectedUser = null; // the single currently-selected user profile
 // ── INIT ──────────────────────────────────────────────────────
 db.auth.onAuthStateChange((event, session) => {
   currentSession = session;
-  if (!session?.user) showLogin();
+  if (!session?.user) {
+    currentRole = null;
+    window.loanPreview?.reset();
+    showLogin();
+  }
 });
 
 function showApp()   { document.getElementById('login-screen').style.display = 'none';
@@ -1052,6 +1070,7 @@ function showLogin() { document.getElementById('login-screen').style.display = '
 
 // ── TABS ──────────────────────────────────────────────────────
 function switchTab(name) {
+  if (name === 'loans' && !canViewLoans()) return;
   if (name === 'users' && currentRole !== 'admin') return; // Users is admin-only
   if (name === 'info' && currentRole !== 'admin' && currentRole !== 'management') return; // Info: admin/management only
   document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
@@ -1060,6 +1079,7 @@ function switchTab(name) {
   document.querySelector(`[data-tab="${name}"]`).classList.add('active');
   if (name === 'sites') sitesInit();
   if (name === 'specimens') specsInit();
+  if (name === 'loans') loanPreview.open();
   if (name === 'quarry-maps') loadQuarryMap();
 }
 
@@ -1091,8 +1111,14 @@ function startDbMonitor() {
 }
 
 // Reflect the signed-in user's role in the header and available tabs.
+function canViewLoans() {
+  return currentRole === 'admin' || currentRole === 'researcher';
+}
+
 function applyRoleUI(role) {
   currentRole = role || 'staff';
+  loanPreview.reset();
+  document.querySelector('[data-tab="loans"]').style.display = canViewLoans() ? '' : 'none';
   const usersTab = document.querySelector('[data-tab="users"]');
   if (usersTab) usersTab.style.display = (currentRole === 'admin') ? '' : 'none';
   const infoTab = document.querySelector('[data-tab="info"]');
@@ -1969,9 +1995,7 @@ function catalogSiteId(number) {
   return matches.length === 1 ? matches[0].id : null;
 }
 
-async function specsInit() {
-  if (specsState.inited) return;
-  specsState.inited = true;
+async function loadSpecimenCodes() {
   // reference maps for code tiles
   const [{ data: gen }, { data: tax }] = await Promise.all([
     db.from('genera').select('name,symbol,category,kingdom,phylum,"class","order",family'),
@@ -1983,6 +2007,12 @@ async function specsInit() {
   });
   (tax || []).forEach(t => { if (!specsState.taxaByName[t.scientific_name]) specsState.taxaByName[t.scientific_name] = { code: t.code, category: t.category }; });
 
+}
+
+async function specsInit() {
+  if (specsState.inited) return;
+  specsState.inited = true;
+  await loadSpecimenCodes();
   // filter dropdowns
   const [{ data: sites }, { data: forms }] = await Promise.all([
     db.from('locations').select('id,site_code,site_name').order('site_code'),
@@ -3413,6 +3443,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
+<script src="loans.js?v=1"></script>
 <script src="quarry-maps.js?v=element-1"></script>
 </body>
 </html>
