@@ -119,7 +119,8 @@ window.loanPreview = (() => {
     const sections = [
       ['Cataloging', [...catalog,['site','Dig Site']]],
       ['Purpose of the Loan', [['start','Start Date','date'],['end','Returned Date','date'],['purpose','Purpose of the Loan','textarea']]],
-      ['Borrower Name & Institution', [['borrower','Borrower Name'],['institution','Institution'],['address','Address'],['city','City'],['state','State'],['zip','Zip'],['phone','Phone','tel'],['email','Email','email']]],
+      ['Borrower Name & Institution', [['borrower','Borrower Name'],['institution','Institution'],['address','Address'],['city','City'],['state','State'],['zip','Zip'],['phone','Phone','tel'],['email','Email','email'],
+        ['transport','Transportation Method/By','textarea']]],
       ['Exhibition Credit and Research Acknowledgements', [['credit','Exhibition Credit','textarea'],['research','Research Acknowledgements','textarea']]],
       ['Return of Specimen', [['returned','Return Date','date'],['notes','Return Notes','textarea']]]
     ];
@@ -155,7 +156,18 @@ window.loanPreview = (() => {
           };
         }
         group.append(caption,control);
-        section.lastChild.append(group);
+        if (key === 'transport') {
+          const panel = document.createElement('details');
+          panel.className = 'spec-section';
+          panel.style.cssText = 'grid-column:1 / -1;margin-bottom:0';
+          panel.innerHTML = '<summary></summary><div class="spec-fields"></div>';
+          panel.firstChild.textContent = label;
+          caption.textContent = 'Method and person or carrier';
+          panel.lastChild.append(group);
+          section.lastChild.append(panel);
+        } else {
+          section.lastChild.append(group);
+        }
       }
       root.querySelector('.spec-detail-body').append(section);
     });
