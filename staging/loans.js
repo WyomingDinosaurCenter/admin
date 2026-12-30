@@ -127,7 +127,7 @@ window.loanPreview = (() => {
     root.innerHTML = '<div class="spec-empty">Loading linked specimen…</div>';
     const [spec,loan,sites,storage] = await Promise.all([
       db.from('occurrences').select(specimenFields).eq('id',id).single(),
-      db.from('specimen_loans').select('details,revision').eq('occurrence_id',id).maybeSingle(),
+      db.from('specimen_loans').select('details,revision,previous_stage').eq('occurrence_id',id).maybeSingle(),
       db.from('locations').select('id,site_code,site_name').order('site_code'),
       db.from('custody_events').select('location').eq('occurrence_id',id).eq('event_type','in_storage').order('created_at',{ascending:false}).limit(1)
     ]);
@@ -172,8 +172,18 @@ window.loanPreview = (() => {
         }
         dirty = false;
         search = '';
-        if (!loan.data) patch.collection_code = 'ON_LOAN';
-        showToast(loan.data ? 'Loan saved' : 'Loan saved · Specimen moved to On Loan');
+        const returning = draft.returned && !loan.data?.details.returned;
+        let message = 'Loan saved';
+        if (!loan.data || returning) {
+          const {data:updated} = await db.from('occurrences').select('collection_code').eq('id',id).single();
+          if (request !== generation) return;
+          if (updated) {
+            patch.collection_code = updated.collection_code;
+            message = (returning ? 'Return saved' : 'Loan saved') + ' · Stage: ' +
+              (SPECIMEN_STAGES[updated.collection_code] || updated.collection_code || 'Field');
+          } else message = 'Loan saved. Reopen the specimen to check its stage.';
+        }
+        showToast(message);
         if (specsState.currentId === id && document.getElementById('specs-detail').style.display === 'block') {
           const fields = {...patch};
           for (const [key,value] of Object.entries(fields)) {
@@ -252,6 +262,22 @@ window.loanPreview = (() => {
           control.oninput = () => { draft[key] = control.value; dirty = true; };
         }
         group.append(caption,control);
+        if (key === 'returned' && !loan.data?.details.returned) {
+          const stage = root.querySelector('#loan-collection_code');
+          const hint = document.createElement('small');
+          const refresh = () => {
+            const prior = loan.data ? loan.data.previous_stage : info.collection_code;
+            if (!loan.data) stage.value = control.value ? prior : 'ON_LOAN';
+            hint.textContent = !loan.data ? 'A loan saved with a return date keeps the current stage.'
+              : stage.value !== 'ON_LOAN' ? 'The selected stage will be kept.'
+              : prior ? 'Saving a return date restores ' + (SPECIMEN_STAGES[prior] || prior) + '.'
+              : 'Previous stage unknown. Select the correct stage under Cataloging.';
+          };
+          group.append(hint);
+          control.addEventListener('input',refresh);
+          stage.addEventListener('change',refresh);
+          refresh();
+        }
         if (key === 'transport') {
           const panel = document.createElement('details');
           panel.className = 'spec-section';
