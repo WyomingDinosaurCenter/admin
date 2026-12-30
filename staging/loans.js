@@ -2,7 +2,16 @@
 window.loanPreview = (() => {
   const root = document.getElementById('tab-loans');
   const drafts = new Map();
-  const catalog = SPEC_SECTIONS.find(section => section.title === 'Cataloging').fields;
+  const catalog = [
+    ['catalogNumber','Catalog number'],
+    ['other_catalog_numbers','Previous Catalog Number(s)','textarea'],
+    ['collection_code','Storage Location'],
+    ['institution_code','Institution']
+  ];
+  const defaults = {
+    research: 'Wyoming Dinosaur Center',
+    credit: 'The specimen shall be used for purposes outlined in the agreement. The specimen will be displayed (exhibition purpose) and handled by experienced staff with proper care and proper etiquette. The institution is responsible for returning the item in the same condition as received. The above named item may NOT be subjected to any treatments or modifications without prior written consent of the Lender. If any damage occurs during the stay of the specimen, pictures must be taken and the WDC must be notified immediately. The borrower is responsible for any damages or loss of loaned property.  All specimens are to be displayed and kept in a secure and protected manner in which to protect it from loss, damage, or theft. The specimen must remain in a secure locked case during the duration of the exhibition. The object will not be displayed unprotected by glass or similar means of protection, unless prior written consent of the Lender. Pictures used for research or publication must be approved by the WDC management. The agreement begins on the date signed and ends 6 months following. Borrower must contact Lender for renewal of agreement.'
+  };
   const columns = ['Code','Catalog #','Taxon','Element','Site','Borrower Name','Institution','Start Date','End Date'];
   const notice = '<div class="specs-note">Staging preview · Loan entries clear on refresh or sign-out. Catalog information is read-only.</div>';
   let generation = 0, records = [], search = '', filter = '', limit = SPEC_PAGE;
@@ -135,10 +144,13 @@ window.loanPreview = (() => {
         } else {
           if (!area) control.type = type;
           control.autocomplete = 'off';
-          control.value = draft[key] || '';
+          if (key === 'credit') control.rows = 14;
+          const initial = defaults[key] ?? '';
+          control.value = draft[key] ?? initial;
           control.oninput = () => {
-            draft[key] = control.value;
-            if (Object.values(draft).some(Boolean)) drafts.set(row.id,draft);
+            if (control.value === initial) delete draft[key];
+            else draft[key] = control.value;
+            if (Object.keys(draft).length) drafts.set(row.id,draft);
             else drafts.delete(row.id);
           };
         }
