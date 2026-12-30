@@ -172,7 +172,8 @@ window.loanPreview = (() => {
         }
         dirty = false;
         search = '';
-        showToast('Loan saved');
+        if (!loan.data) patch.collection_code = 'ON_LOAN';
+        showToast(loan.data ? 'Loan saved' : 'Loan saved · Specimen moved to On Loan');
         if (specsState.currentId === id && document.getElementById('specs-detail').style.display === 'block') {
           const fields = {...patch};
           for (const [key,value] of Object.entries(fields)) {
@@ -229,6 +230,11 @@ window.loanPreview = (() => {
           }
           if (type==='select' && !Array.from(control.options).some(o=>o.value===original)) control.add(new Option(original,original));
           control.value = original;
+          if (key === 'collection_code' && !loan.data) {
+            control.value = 'ON_LOAN';
+            control.disabled = true;
+            caption.textContent = 'Stage after saving the loan';
+          }
           if (['catalogNumber','institution_code'].includes(key)) control.required = !!original;
           if (key === 'storage' && original) control.required = true;
           if (control.required) control.pattern = '.*\\S.*';
