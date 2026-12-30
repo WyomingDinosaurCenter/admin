@@ -1069,17 +1069,18 @@ function showLogin() { document.getElementById('login-screen').style.display = '
                        document.getElementById('app-screen').style.display = 'none'; }
 
 // ── TABS ──────────────────────────────────────────────────────
-function switchTab(name) {
+function switchTab(name, loanId) {
   if (name === 'loans' && !canViewLoans()) return;
   if (name === 'users' && currentRole !== 'admin') return; // Users is admin-only
   if (name === 'info' && currentRole !== 'admin' && currentRole !== 'management') return; // Info: admin/management only
+  if (document.getElementById('tab-loans').classList.contains('active') && !loanPreview.leave()) return;
   document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.header-tab').forEach(t => t.classList.remove('active'));
   document.getElementById(`tab-${name}`).classList.add('active');
   document.querySelector(`[data-tab="${name}"]`).classList.add('active');
   if (name === 'sites') sitesInit();
   if (name === 'specimens') specsInit();
-  if (name === 'loans') loanPreview.open();
+  if (name === 'loans') loanPreview.open(loanId);
   if (name === 'quarry-maps') loadQuarryMap();
 }
 
@@ -2093,6 +2094,12 @@ function specsDebouncedSearch() {
   specsState.searchTimer = setTimeout(() => specsLoad(), 300);
 }
 
+function specimenText(value) {
+  const span = document.createElement('span');
+  span.textContent = value;
+  return span.innerHTML;
+}
+
 function renderSpecTable(container, rows, append) {
   if (!append && !rows.length) { container.innerHTML = '<div class="spec-empty">No specimens match.</div>'; return; }
   const body = rows.map(o => {
@@ -2102,7 +2109,7 @@ function renderSpecTable(container, rows, append) {
     const stageLabel = knownStage ? SPECIMEN_STAGES[stage] : stage.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
     return `<tr onclick="specsOpen('${o.id}')">
       <td><span class="flagtip-code cat-${category}">${code}</span></td>
-      <td><b>${o.catalogNumber || '—'}</b></td>
+      <td><b>${specimenText(o.catalogNumber || '—')}</b></td>
       <td>${o.scientific_name || '<i style="color:var(--text-dim)">unidentified</i>'}</td>
       <td>${specimenElement(o) || '—'}</td>
       <td>${o.locations ? o.locations.site_code : '—'}</td>
@@ -2320,9 +2327,10 @@ function renderSpecDetail(occ) {
       <button class="btn btn-ghost btn-sm" onclick="specsBack()">← Back</button>
       <span class="flagtip-code cat-${category}" style="font-size:.8rem">${code}</span>
       <div style="flex:1">
-        <div class="spec-detail-title">${occ.catalogNumber || 'Specimen'}</div>
+        <div class="spec-detail-title">${specimenText(occ.catalogNumber || 'Specimen')}</div>
         <div class="spec-detail-sub">${occ.scientific_name || 'unidentified'} · ${occ.locations ? occ.locations.site_code : '—'}</div>
       </div>
+      ${canViewLoans() ? '<button class="btn btn-ghost btn-sm" type="button" onclick="switchTab(\'loans\', specsState.currentId)">Add to Loans / View loan</button>' : ''}
       ${currentRole === 'admin' ? '<button class="btn btn-danger btn-sm" id="spec-delete-btn" type="button">Delete specimen</button>' : ''}
       <button class="btn btn-primary" onclick="specsSave()">Save changes</button>
     </div>
@@ -2719,7 +2727,7 @@ async function specsLoadMediaAndCustody(id) {
     const inStore = (events || []).filter(e => e.event_type === 'in_storage');
     const latest = inStore[inStore.length - 1];
     storeEl.innerHTML = latest
-      ? `<b>${latest.location || '—'}</b><span class="spec-cust-meta"> · since ${new Date(latest.created_at).toLocaleDateString()}</span>`
+      ? `<b>${specimenText(latest.location || '—')}</b><span class="spec-cust-meta"> · since ${new Date(latest.created_at).toLocaleDateString()}</span>`
       : '<span class="spec-media-empty">Not in storage yet.</span>';
   }
   if (!events || !events.length) { custEl.innerHTML = '<div class="spec-custody-empty">No custody events yet.</div>'; }
@@ -2727,7 +2735,7 @@ async function specsLoadMediaAndCustody(id) {
     custEl.innerHTML = `<div class="spec-custody">${events.map(e => `
       <div class="spec-cust-ev">
         <div class="spec-cust-type">${(e.event_type||'').replace(/_/g,' ')}</div>
-        <div class="spec-cust-meta">${new Date(e.created_at).toLocaleDateString()}${e.handler ? ' · '+e.handler : ''}${e.location ? ' · '+e.location : ''}${e.condition ? ' · '+e.condition : ''}</div>
+        <div class="spec-cust-meta">${new Date(e.created_at).toLocaleDateString()}${e.handler ? ' · '+e.handler : ''}${e.location ? ' · '+specimenText(e.location) : ''}${e.condition ? ' · '+e.condition : ''}</div>
         ${e.notes ? `<div class="spec-cust-meta">${e.notes}</div>` : ''}
       </div>`).join('')}</div>`;
   }
@@ -3443,7 +3451,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()));
 }
 </script>
-<script src="loans.js?v=4"></script>
+<script src="loans.js?v=5"></script>
 <script src="quarry-maps.js?v=element-1"></script>
 </body>
 </html>
