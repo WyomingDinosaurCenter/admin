@@ -10,10 +10,11 @@ permissions:
   id-token: write
 concurrency:
   group: github-pages
-  cancel-in-progress: false
+  # Supersede the stalled Loans preview once. Keep normal deployments serialized.
+  cancel-in-progress: ${{ github.event.before == '48511e4803272343ff3a88c5e4a78bb49bc2d4c6' && github.ref == 'refs/heads/setup/blue-staging' }}
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
